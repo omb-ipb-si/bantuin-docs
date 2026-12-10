@@ -6,7 +6,7 @@
 
 **Engineering companion:** [Technical requirements and launch gaps](KMS-TECHNICAL-REQUIREMENTS.md) maps these requirements to plugin contracts, provider-specific prerequisites, operating targets and release checks.
 
-## 1. What to borrow from Crisp and Tako
+## 1. What to borrow from Crisp, Tako and Chatwoot
 
 | Evidence | Decision for KMS |
 |---|---|
@@ -15,6 +15,10 @@
 | [Crisp’s product overview](https://crisp.chat/en/) connects its shared inbox, branded knowledge base, widget and AI. Its AI can use resources beyond articles. | Borrow the link between those surfaces. Restrict KMS to tenant-published public articles first; arbitrary websites, uploads, and private knowledge need separate access and freshness controls. |
 | [Tako’s public help center](https://help.tako.id/en/) features concrete questions such as “My Payment Hasn't Been Confirmed” and groups articles by customer task, including Payments and Withdrawal. | Let an editor feature recurring questions and organize categories by what visitors are trying to do. Keep a stable link to the exact answer. |
 | On [Tako’s live site](https://tako.id/) I opened **Open chat**. The Crisp widget showed Messages, Articles, a composer and a file control. Selecting **Articles** surfaced the same payment and withdrawal topics without leaving the page. No message or file was sent; agent response and delivery were not tested. | Put **Find an answer** and **Message support** in the same launcher. Keep the visitor on their current page and carry the article into the support request. A file control is useful reference, not a promise of attachment parity across channels. |
+| Chatwoot’s [Help Center guide](https://www.chatwoot.com/hc/user-guide/articles/1677861202-how-to-setup-a-help-center) shows an editor organizing articles by category, previewing and publishing. Its [widget guide](https://www.chatwoot.com/hc/user-guide/articles/1757446321-how-to-embed-your-help-center-articles-in-the-live-chat-widget) shows an admin selecting that portal for a specific live-chat inbox. Visitors then read its articles inside the widget. | Publish once per tenant; point the widget at the same articles rather than maintaining a second FAQ. The guide demonstrates reading, not handoff: test separately that an agent sees the exact article revision when a visitor selects “Still need help?”. |
+| [Chatwoot’s self-hosted project](https://github.com/chatwoot/chatwoot) brings website chat, WhatsApp and Instagram conversations into a shared inbox and documents private notes and labels for agents. | Use the inbox as a workflow reference, not proof of channel compatibility. For KMS, the agent must see which account will send the reply; an internal note must never leave the inbox. |
+
+**Open-source boundary (Chatwoot, reviewed 10 December 2026):** The [repository license](https://github.com/chatwoot/chatwoot/blob/master/LICENSE) applies MIT to the core, a separate license to `enterprise/`, and upstream licenses to third-party components. This comparison uses the published guides and repository, not a running installation; it does not propose adopting Chatwoot as a dependency.
 
 ## 2. Users, outcome, and boundaries
 
@@ -25,6 +29,8 @@
 - **KMS system administrator:** Operates AI for the platform. This is not a tenant role. Selects the approved processing profile, budgets and answer policy, reviews reusable AI answers, and controls global and per-tenant rollout.
 
 **Pilot scope:** Tenant-isolated inbox, article publishing, website widget, inbound-led 1:1 text support on Instagram and tenant-hosted WhatsApp, and an opt-in article-based AI pilot. Not a CRM, broadcast tool, payment investigator, or general-purpose autonomous agent. No group chat, campaigns, account actions, historical mailbox imports, or automatic cross-channel identity merging.
+
+**Staff sign-in and enterprise SSO.** Pilot staff sign in through a managed OpenID Connect (OIDC) provider; admins must use MFA. Signing in proves identity, not tenant membership or inbox access. Removing a member must deny access even from an open session. Public articles do not require staff login. A tenant using its own corporate identity provider for single sign-on (SSO), including SAML 2.0, is a separate requirement: not promised for the pilot. Revisit before onboarding a tenant that requires it.
 
 **Loading and navigation:** Across the help center, widget, inbox and admin, every design-system component must have a matching skeleton view. Cold links show a useful static shell before JavaScript starts. Navigations never clear the viewport or flash an empty state while data is pending. Keep navigation and still-valid content stable; when changing identity, show a neutral skeleton instead of the previous account’s data. A failed load offers an accessible retry or recovery action, not a permanent skeleton.
 
