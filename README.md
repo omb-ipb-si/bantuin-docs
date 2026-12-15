@@ -11,3 +11,4 @@ Repo ini berisi **rancangan pilot**, bukan aplikasi yang bisa dijalankan. Integr
 - [Persyaratan teknis dan kriteria rilis](KMS-TECHNICAL-REQUIREMENTS.md) — pemeriksaan sebelum pilot, termasuk isolasi data antar-tenant dan verifikasi pengiriman pesan.
 - [Spesifikasi OpenAPI 3.1](openapi.yaml) — acuan kontrak HTTP `/v1` untuk endpoint, parameter, serta skema permintaan dan respons.
 - [Panduan respons API](KMS-API-RESPONSES.md) — contoh membaca respons sukses, menangani galat berdasarkan kode, dan menggunakan paginasi kursor.
+- [Internal Knowledge Base — Notulensi RAG](KMS-INTERNAL-KB.md) — spesifikasi modul RAG notulensi internal ber-ACL divisi (`integer[]` GIN), API key server-to-server, dan riwayat chat sinkron 1:1.
