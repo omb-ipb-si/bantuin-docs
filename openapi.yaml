@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Knowledge Management System MVP API
-  version: 0.6.0
+  version: 0.6.1
   description: 'Proposed contract for KMS at /v1. SolidJS assets and the Centrifugo WebSocket endpoint are separate. KMS-owned
     JSON responses always contain message, data and meta.requestId. Use HTTP status plus data.code on errors; never branch
     on message. Responses with no body, redirects, raw provider challenges and realtime publications do not use this JSON
@@ -8932,6 +8932,227 @@ paths:
                     $ref: '#/components/schemas/SimpleAck'
                   meta:
                     $ref: '#/components/schemas/ResponseMeta'
+  /me/avatar/upload:
+    post:
+      tags:
+      - Authentication
+      operationId: uploadMyAvatar
+      summary: Upload authenticated operator avatar image to R2/S3 object storage
+      security:
+      - Staff: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Avatar uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/MediaUploadResult'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+  /tenants/{tenantId}/media/upload:
+    parameters:
+    - &id010
+      name: tenantId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    post:
+      tags:
+      - Administration
+      - Knowledge
+      operationId: uploadTenantMedia
+      summary: Upload workspace logo or Help Center article image to R2/S3 object storage
+      security:
+      - Staff: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                purpose:
+                  type: string
+                  enum:
+                  - logo
+                  - article
+                  - attachment
+      responses:
+        '201':
+          description: Media uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/MediaUploadResult'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+  /tenants/{tenantId}/internal-kb/documents/{documentId}/download:
+    parameters:
+    - *id010
+    - name: documentId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    get:
+      tags:
+      - Internal KB
+      operationId: downloadInternalKbDocument
+      summary: Generate a 60-second ACL-protected presigned R2/S3 download URL for an archived Vault source file
+      security:
+      - Staff: []
+      - InternalKbSession: []
+      - InternalKbApiKey: []
+      responses:
+        '200':
+          description: Successful result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/InternalKbDocumentDownload'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+  /tenants/{tenantId}/plugins/email-continuity:
+    parameters:
+    - *id010
+    get:
+      tags:
+      - Email continuity
+      - Administration
+      operationId: getEmailContinuityPlugin
+      summary: Get Email Continuity plugin configuration, custom sending domain DNS records, and widget ask-email mode
+      security:
+      - Staff: []
+      responses:
+        '200':
+          description: Successful result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/EmailContinuityPluginConfig'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+    put:
+      tags:
+      - Email continuity
+      - Administration
+      operationId: updateEmailContinuityPlugin
+      summary: Update Email Continuity plugin toggle, custom sending domain, grace period, and widget ask-email mode (none/optional/force)
+      security:
+      - Staff: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailContinuityPluginUpdate'
+      responses:
+        '200':
+          description: Successful result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/EmailContinuityPluginConfig'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+  /tenants/{tenantId}/plugins/email-continuity/verify-dns:
+    parameters:
+    - *id010
+    post:
+      tags:
+      - Email continuity
+      - Administration
+      operationId: verifyEmailContinuityDns
+      summary: Verify tenant custom sending domain SPF, DKIM, DMARC, and ownership DNS records
+      security:
+      - Staff: []
+      responses:
+        '200':
+          description: Successful result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/EmailContinuityPluginConfig'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
 components:
   securitySchemes:
     SystemAdmin:
@@ -9712,6 +9933,8 @@ components:
           format: date-time
         emailContinuityEnabled:
           type: boolean
+        emailPromptMode:
+          $ref: '#/components/schemas/WidgetEmailPromptMode'
       required:
       - availability
       - emailContinuityEnabled
@@ -13633,6 +13856,20 @@ components:
         updatedAt:
           type: string
           format: date-time
+        sourceFilename:
+          anyOf:
+          - type: string
+          - type: 'null'
+        sourceMime:
+          anyOf:
+          - type: string
+          - type: 'null'
+        sourceSizeBytes:
+          anyOf:
+          - type: integer
+          - type: 'null'
+        hasOriginalFile:
+          type: boolean
     InternalKbDocumentInput:
       type: object
       additionalProperties: false
@@ -15625,6 +15862,167 @@ components:
           anyOf:
           - type: string
           - type: 'null'
+    WidgetEmailPromptMode:
+      type: string
+      enum:
+      - none
+      - optional
+      - force
+    MediaUploadResult:
+      type: object
+      additionalProperties: false
+      required:
+      - url
+      - objectKey
+      - contentType
+      - sizeBytes
+      - storageBackend
+      properties:
+        url:
+          type: string
+        objectKey:
+          type: string
+        contentType:
+          type: string
+        sizeBytes:
+          type: integer
+        storageBackend:
+          type: string
+          enum:
+          - s3_r2
+          - inline_fallback
+    InternalKbDocumentDownload:
+      type: object
+      additionalProperties: false
+      required:
+      - downloadUrl
+      - filename
+      - contentType
+      - sizeBytes
+      - expiresAt
+      properties:
+        downloadUrl:
+          type: string
+        filename:
+          type: string
+        contentType:
+          type: string
+        sizeBytes:
+          type: integer
+        expiresAt:
+          type: string
+          format: date-time
+    EmailDnsRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - host
+      - value
+      - purpose
+      - verified
+      properties:
+        type:
+          type: string
+          enum:
+          - TXT
+          - CNAME
+          - MX
+        host:
+          type: string
+        value:
+          type: string
+        purpose:
+          type: string
+        verified:
+          type: boolean
+    EmailContinuityPluginConfig:
+      type: object
+      additionalProperties: false
+      required:
+      - tenantId
+      - enabled
+      - sendingDomain
+      - fromName
+      - fromLocalPart
+      - replyToSubdomain
+      - dkimSelector
+      - spfVerified
+      - dkimVerified
+      - dmarcVerified
+      - domainVerified
+      - graceSeconds
+      - widgetEmailPromptMode
+      - dnsRecords
+      - updatedAt
+      properties:
+        tenantId:
+          $ref: '#/components/schemas/Id'
+        enabled:
+          type: boolean
+        sendingDomain:
+          type: string
+        fromName:
+          type: string
+        fromLocalPart:
+          type: string
+        replyToSubdomain:
+          type: string
+        dkimSelector:
+          type: string
+        spfVerified:
+          type: boolean
+        dkimVerified:
+          type: boolean
+        dmarcVerified:
+          type: boolean
+        domainVerified:
+          type: boolean
+        lastVerifiedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        graceSeconds:
+          type: integer
+          minimum: 0
+          maximum: 3600
+        widgetEmailPromptMode:
+          $ref: '#/components/schemas/WidgetEmailPromptMode'
+        dnsRecords:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmailDnsRecord'
+        updatedAt:
+          type: string
+          format: date-time
+    EmailContinuityPluginUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - enabled
+      - widgetEmailPromptMode
+      properties:
+        enabled:
+          type: boolean
+        sendingDomain:
+          type: string
+          maxLength: 253
+        fromName:
+          type: string
+          maxLength: 120
+        fromLocalPart:
+          type: string
+          maxLength: 64
+        replyToSubdomain:
+          type: string
+          maxLength: 253
+        graceSeconds:
+          type: integer
+          minimum: 0
+          maximum: 3600
+        widgetEmailPromptMode:
+          $ref: '#/components/schemas/WidgetEmailPromptMode'
   parameters:
     AiIfMatch:
       in: header
