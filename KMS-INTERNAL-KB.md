@@ -1,8 +1,8 @@
-# Bantuin Internal Knowledge Base (`internal-kb`) — Enterprise Notulensi RAG
+# Bantuin Vault (`internal-kb`) — Enterprise Notulensi RAG
 
-Extends [KMS product requirements](KMS-PRD.md) and [technical requirements](KMS-TECHNICAL-REQUIREMENTS.md) with an **internal enterprise knowledge mode** for meeting minutes (*notulensi rapat*) and internal division documents.
+Extends [KMS product requirements](KMS-PRD.md) and [technical requirements](KMS-TECHNICAL-REQUIREMENTS.md) with **Bantuin Vault** (API namespace `/v1/tenants/{tenantId}/internal-kb/*`, UI route `/vault`, toggled via the Plug-and-Play `/plugins` hub) for meeting minutes (*notulensi rapat*), SOPs, and internal division documents.
 
-**Product boundary:** Pure **no-human RAG** (no support agent inbox, no CRM, no live-chat widget). Organizations enable `internal_kb` independently or alongside `helpdesk_inbox` via tenant `workspace_capabilities`.
+**Product boundary:** Pure **no-human RAG** (no support agent inbox, no CRM, no live-chat widget; AI Workflows run on channel `internal_kb` with live-agent handover strictly blocked). Organizations enable `internal_kb` independently or alongside `helpdesk_inbox` via tenant `workspace_capabilities`, and every newly onboarded workspace receives a default `org:all` (*Semua Divisi*) scope assigned to its admin creator.
 
 ---
 

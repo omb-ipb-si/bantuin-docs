@@ -1,14 +1,16 @@
-# Knowledge Management System (KMS)
+# Bantuin KMS — Product, Architecture & OpenAPI v0.6.0 Documentation
 
-KMS dirancang agar pengunjung bisa mencari jawaban di pusat bantuan atau widget situs. Jika artikel belum menjawab pertanyaan, pengunjung bisa menghubungi agen tanpa harus menjelaskan ulang apa yang sudah dibaca. Agen melihat konteks artikel tersebut di kotak masuk bersama.
+**Bantuin** adalah platform Pusat Bantuan, Widget Livechat terisolasi, Shared Inbox omnichannel (Widget, WhatsApp via HyperMeow, Instagram DM, Email continuity), **AI Workflows** visual, **Direktori Kontak & Device Fingerprinting**, dan **Bantuin Vault** (basis pengetahuan & notulensi internal ber-ACL divisi) dalam arsitektur multi-tenant dengan PostgreSQL RLS.
 
-Repo ini berisi **rancangan pilot**, bukan aplikasi yang bisa dijalankan. Integrasi WhatsApp dan Instagram masih direncanakan sebagai kanal menuju kotak masuk yang sama.
+Implementasi kode produksi berada di dua repositori pendamping:
+- **Backend (`bantuin-backend`):** Go 1.27 + Fuego + Fx + pgx v5 + PostgreSQL (pgvector + RLS) + Valkey + Centrifugo + sidecar `wa-hypermeow` (201 operasi OpenAPI v0.6.0, rate limiter bertingkat, SMTP Auth/TLS, OIDC PKCE & SAML 2.0 XMLDSig SP, WebAuthn Passkeys, TOTP 2FA, distroless `Dockerfile` & `compose.prod.yaml`).
+- **Frontend (`bantuin-frontend`):** SolidJS + TypeScript + Vite + Tailwind CSS v4 (desain sistem Crisp/Chatwoot dengan Light/Dark mode, skeleton 1:1, Tiptap WYSIWYG, Widget & async `launcher.js` terisolasi <3 KB gzip, Platform Console `/platform`, PnP Plugins `/plugins`, Onboarding `/onboarding`, Kontak `/contacts`, Vault `/vault`, serta halaman legal `/terms` & `/privacy`, `Dockerfile` Nginx non-root).
 
 ## Panduan dokumen
 
-- [Kebutuhan produk](KMS-PRD.md) — mulai di sini untuk memahami siapa yang menggunakan KMS, masalah yang ingin diselesaikan, dan batas cakupan pilot.
-- [Rencana MVP](KMS-MVP-PLAN.md) — pilihan teknologi, pembagian tanggung jawab antarlayanan, dan urutan implementasi.
-- [Persyaratan teknis dan kriteria rilis](KMS-TECHNICAL-REQUIREMENTS.md) — pemeriksaan sebelum pilot, termasuk isolasi data antar-tenant dan verifikasi pengiriman pesan.
-- [Spesifikasi OpenAPI 3.1](openapi.yaml) — acuan kontrak HTTP `/v1` untuk endpoint, parameter, serta skema permintaan dan respons.
-- [Panduan respons API](KMS-API-RESPONSES.md) — contoh membaca respons sukses, menangani galat berdasarkan kode, dan menggunakan paginasi kursor.
-- [Internal Knowledge Base — Notulensi RAG](KMS-INTERNAL-KB.md) — spesifikasi modul RAG notulensi internal ber-ACL divisi (`integer[]` GIN), API key server-to-server, dan riwayat chat sinkron 1:1.
+- [Kebutuhan produk](KMS-PRD.md) — sasaran pengguna, batas produk, dan pola alur yang diadopsi dari Crisp, Tako, dan Chatwoot.
+- [Rencana MVP & Arsitektur Stack](KMS-MVP-PLAN.md) — pilihan teknologi, pembagian layanan, status implementasi modul produksi, dan kriteria rilis.
+- [Persyaratan teknis dan kriteria rilis](KMS-TECHNICAL-REQUIREMENTS.md) — isolasi multi-tenant, kontrak adapter kanal, arsitektur Hybrid RAG 3-tingkat, keamanan, dan pemeriksaan operasional.
+- [Spesifikasi OpenAPI 3.1 (`v0.6.0`, 201 operasi)](openapi.yaml) — acuan tunggal kontrak HTTP `/v1` yang disinkronkan ke `bantuin-backend/api/openapi.yaml` dan `bantuin-frontend/openapi/openapi.yaml`.
+- [Panduan respons API](KMS-API-RESPONSES.md) — format amplop JSON (`message`/`data`/`meta`), kode galat terstruktur (termasuk alur step-up `403 VERIFICATION_REQUIRED`), dan paginasi kursor.
+- [Bantuin Vault (`internal-kb`) — Enterprise Notulensi RAG](KMS-INTERNAL-KB.md) — spesifikasi modul RAG notulensi internal ber-ACL divisi (`integer[]` GIN), API key server-to-server, dan riwayat chat sinkron 1:1.
