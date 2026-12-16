@@ -9935,6 +9935,8 @@ components:
           type: boolean
         emailPromptMode:
           $ref: '#/components/schemas/WidgetEmailPromptMode'
+        emailVerificationRequired:
+          type: boolean
       required:
       - availability
       - emailContinuityEnabled
@@ -10788,6 +10790,11 @@ components:
       properties:
         optedIn:
           type: boolean
+        address:
+          type: string
+          minLength: 3
+          maxLength: 254
+          format: email
       required:
       - optedIn
     WidgetEmailChallenge:
@@ -15953,6 +15960,7 @@ components:
       - domainVerified
       - graceSeconds
       - widgetEmailPromptMode
+      - widgetEmailVerificationRequired
       - dnsRecords
       - updatedAt
       properties:
@@ -15989,6 +15997,8 @@ components:
           maximum: 3600
         widgetEmailPromptMode:
           $ref: '#/components/schemas/WidgetEmailPromptMode'
+        widgetEmailVerificationRequired:
+          type: boolean
         dnsRecords:
           type: array
           items:
@@ -16023,6 +16033,8 @@ components:
           maximum: 3600
         widgetEmailPromptMode:
           $ref: '#/components/schemas/WidgetEmailPromptMode'
+        widgetEmailVerificationRequired:
+          type: boolean
   parameters:
     AiIfMatch:
       in: header
