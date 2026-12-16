@@ -392,6 +392,50 @@ paths:
         default:
           $ref: '#/components/responses/Error'
       description: Admin only.
+  /tenants/{tenantId}/invitations/{invitationId}/resend:
+    parameters:
+    - name: tenantId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    - name: invitationId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    post:
+      tags:
+      - Administration
+      operationId: resendStaffInvitation
+      summary: Rotate token and resend a pending workspace invitation email
+      responses:
+        '200':
+          description: Successful result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    $ref: '#/components/schemas/WorkspaceInvitation'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+      description: Admin only. Rotates the single-use invitation token, extends expiry by 7 days, and re-dispatches the invitation onboarding email.
   /me/accept-invitation:
     post:
       tags:
