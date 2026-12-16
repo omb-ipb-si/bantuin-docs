@@ -14580,6 +14580,10 @@ components:
           type: string
           minLength: 2
           maxLength: 120
+        inviteToken:
+          type: string
+          maxLength: 256
+          description: Optional workspace invitation token; when matching a pending invitation for email, verifies email immediately and skips redundant verification OTP email.
         deviceFingerprint:
           $ref: '#/components/schemas/DeviceFingerprintPayload'
     AuthDiscoverRequest:
