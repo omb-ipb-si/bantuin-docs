@@ -6092,8 +6092,9 @@ paths:
         only new text and files become email.reply to the original widget conversation, preserving eligible owner
         and reopening once. PNG and JPEG images up to 5 MiB and PDF, video and audio files up to 16 MiB, inline or attached, are kept with the reply, one per message;
         any other file is named in the text, and files from the quoted history are ignored. Dedup by SNS topic+MessageId
-        and install+SES mail.messageId. Use the SES SNS action size limit (150 KB including
-        headers); configure transport failure/oversize monitoring. Return success only after durable
+        and install+SES mail.messageId. The mail comes from an SES S3 action (up to 40 MB), whose notification names an object
+        in the one configured bucket, or from an SES SNS action, which carries the MIME itself and bounces mail over 150 KB
+        including headers; configure transport failure/oversize monitoring. Return success only after durable
         processing/staging, intentional ignore or dedup; transient storage failure must be retried by SNS.'
       responses:
         '204':
