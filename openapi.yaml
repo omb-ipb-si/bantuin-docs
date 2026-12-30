@@ -1543,6 +1543,141 @@ paths:
           minimum: 0
         description: Exclusive per-thread sequence; default 0.
       - $ref: '#/components/parameters/Limit'
+  /tenants/{tenantId}/conversations/{conversationId}/messages/{messageId}:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    - in: path
+      name: conversationId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    - in: path
+      name: messageId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    patch:
+      tags:
+      - Inbox
+      operationId: editInboxMessage
+      summary: Change the text of a sent message or private note
+      description: Changed at the customer as well. 409 MESSAGE_LOCKED when it was emailed, or its channel does not allow it (any more).
+      security:
+      - Staff: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxMessageEdit'
+      responses:
+        '204':
+          description: Completed without a response body.
+    delete:
+      tags:
+      - Inbox
+      operationId: deleteInboxMessage
+      summary: Delete a message
+      description: Also deleted at the customer. Admins may delete visitor messages, which only removes them from Bantuin. 409 MESSAGE_LOCKED as for edits.
+      security:
+      - Staff: []
+      responses:
+        '204':
+          description: Completed without a response body.
+  /tenants/{tenantId}/shortcuts:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    get:
+      tags:
+      - Inbox
+      operationId: listReplyShortcuts
+      summary: List the workspace's saved replies
+      security:
+      - Staff: []
+      responses:
+        '200':
+          description: Successful result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReplyShortcut'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+    post:
+      tags:
+      - Inbox
+      operationId: createReplyShortcut
+      summary: Save a reply for the whole team
+      description: 409 SHORTCUT_EXISTS when the command is taken.
+      security:
+      - Staff: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplyShortcutCreate'
+      responses:
+        '201':
+          description: Successful result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/ReplyShortcut'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+  /tenants/{tenantId}/shortcuts/{shortcutId}:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    - in: path
+      name: shortcutId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    delete:
+      tags:
+      - Inbox
+      operationId: deleteReplyShortcut
+      summary: Delete a saved reply
+      security:
+      - Staff: []
+      responses:
+        '204':
+          description: Completed without a response body.
   /tenants/{tenantId}/conversations/{conversationId}/replies:
     parameters:
     - in: path
@@ -8348,18 +8483,20 @@ paths:
                     $ref: '#/components/schemas/AuthLoginResponse'
                   meta:
                     $ref: '#/components/schemas/ResponseMeta'
-  /auth/discover:
-    post:
+  /auth/workspaces/{siteKey}:
+    parameters:
+    - in: path
+      name: siteKey
+      schema:
+        type: string
+        maxLength: 120
+      required: true
+    get:
       tags:
       - Authentication
-      operationId: discoverAuthMethod
-      summary: Discover whether an email domain uses built-in password, OIDC SSO, or SAML 2.0 SSO
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AuthDiscoverRequest'
+      operationId: getWorkspaceLogin
+      summary: What the login page of one workspace offers
+      description: Single Sign-On starts from here only. An email domain never decides where someone logs in, because workspaces do not prove they own one.
       responses:
         '200':
           description: Successful result
@@ -8376,7 +8513,7 @@ paths:
                   message:
                     type: string
                   data:
-                    $ref: '#/components/schemas/AuthDiscoverResponse'
+                    $ref: '#/components/schemas/WorkspaceLogin'
                   meta:
                     $ref: '#/components/schemas/ResponseMeta'
   /auth/login:
@@ -10179,6 +10316,9 @@ components:
         siteKey:
           type: string
           maxLength: 120
+        ssoRequired:
+          type: boolean
+          description: The current login cannot open this workspace; continue at its own login page. Never set for admins.
       required:
       - tenantId
       - name
@@ -11249,6 +11389,13 @@ components:
         providerOccurredAt:
           type: string
           format: date-time
+        editedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+          description: The text and files are gone; only staff still see that there was a message.
       required:
       - kind
       - messageId
@@ -11295,6 +11442,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/InboxArticleCitation'
+        editedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+          description: The text and files are gone; only staff still see that there was a message.
+        replyTo:
+          $ref: '#/components/schemas/InboxQuotedMessage'
+        via:
+          type: string
+          enum:
+          - whatsapp
+          - instagram
+          description: Set when the reply was sent outside Bantuin, such as from the phone. There is no actorId then.
       required:
       - kind
       - messageId
@@ -11343,13 +11505,19 @@ components:
           format: date-time
         text:
           type: string
-          minLength: 1
           maxLength: 4096
         citations:
           type: array
           items:
             $ref: '#/components/schemas/InboxArticleCitation'
           minItems: 1
+        editedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+          description: The text and files are gone; only staff still see that there was a message.
       required:
       - kind
       - messageId
@@ -11413,7 +11581,6 @@ components:
           $ref: '#/components/schemas/Id'
         text:
           type: string
-          minLength: 1
           maxLength: 4096
         mentions:
           type: array
@@ -11422,6 +11589,13 @@ components:
           description: Members mentioned in this note.
           items:
             $ref: '#/components/schemas/Id'
+        editedAt:
+          type: string
+          format: date-time
+        deletedAt:
+          type: string
+          format: date-time
+          description: The text and files are gone; only staff still see that there was a message.
       required:
       - kind
       - messageId
@@ -11597,6 +11771,19 @@ components:
           $ref: '#/components/schemas/InboxDelivery'
         actorId:
           $ref: '#/components/schemas/Id'
+        canEdit:
+          type: boolean
+          description: The caller may change the text now; left out when not. Authors may change their own messages, admins those of the whole team.
+        canDelete:
+          type: boolean
+        lockedReason:
+          type: string
+          enum:
+          - email
+          - channel
+          - expired
+          - sending
+          description: Why a message the caller could otherwise change is fixed. It was emailed, its channel has no way to change sent messages, WhatsApp's time limit passed, or it is still being sent.
       required:
       - content
       description: Email delivery applies only to eligible widget human replies. Its failure never changes the widget delivery
@@ -11687,6 +11874,67 @@ components:
       - messageId
       - sequence
       - conversationVersion
+    InboxQuotedMessage:
+      type: object
+      additionalProperties: false
+      description: The message this one answers, as it was at that time.
+      properties:
+        messageId:
+          $ref: '#/components/schemas/Id'
+        text:
+          type: string
+          maxLength: 300
+        from:
+          type: string
+          enum:
+          - visitor
+          - team
+      required:
+      - messageId
+      - text
+      - from
+    InboxMessageEdit:
+      type: object
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+      - text
+    ReplyShortcut:
+      type: object
+      additionalProperties: false
+      properties:
+        shortcutId:
+          $ref: '#/components/schemas/Id'
+        command:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,31}$
+          description: Typed after a slash in the reply box.
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+      - shortcutId
+      - command
+      - text
+    ReplyShortcutCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        command:
+          type: string
+          pattern: ^[a-z0-9][a-z0-9_-]{0,31}$
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+      - command
+      - text
     InboxReplyRequest:
       type: object
       additionalProperties: false
@@ -11710,6 +11958,8 @@ components:
           items:
             $ref: '#/components/schemas/InboxArticleReference'
           maxItems: 8
+        replyToMessageId:
+          $ref: '#/components/schemas/Id'
         suggestionId:
           $ref: '#/components/schemas/Id'
       required:
@@ -12355,6 +12605,27 @@ components:
       oneOf:
       - type: object
         additionalProperties: false
+        description: A message was edited or deleted. Its sequence is old, so load the timeline again.
+        properties:
+          cursor:
+            type: string
+            minLength: 1
+            maxLength: 2048
+          occurredAt:
+            type: string
+            format: date-time
+          conversationId:
+            $ref: '#/components/schemas/Id'
+          type:
+            type: string
+            const: message.changed
+        required:
+        - cursor
+        - occurredAt
+        - conversationId
+        - type
+      - type: object
+        additionalProperties: false
         properties:
           cursor:
             type: string
@@ -12544,6 +12815,27 @@ components:
         - readThroughSequence
     WidgetStreamEvent:
       oneOf:
+      - type: object
+        additionalProperties: false
+        description: A message was edited or deleted. Its sequence is old, so load the timeline again.
+        properties:
+          cursor:
+            type: string
+            minLength: 1
+            maxLength: 2048
+          occurredAt:
+            type: string
+            format: date-time
+          conversationId:
+            $ref: '#/components/schemas/Id'
+          type:
+            type: string
+            const: message.changed
+        required:
+        - cursor
+        - occurredAt
+        - conversationId
+        - type
       - type: object
         additionalProperties: false
         properties:
@@ -13638,6 +13930,14 @@ components:
             $ref: '#/components/schemas/Id'
           externalSenderId:
             $ref: '#/components/schemas/Id'
+          text:
+            type: string
+            maxLength: 4096
+            description: A reply the team sent outside Bantuin. Without it the event is ignored.
+          senderLabel:
+            type: string
+            maxLength: 250
+            description: Name of the customer, not of the sender.
         required:
         - kind
         - eventKey
@@ -15894,43 +16194,24 @@ components:
           description: Optional workspace invitation token; when matching a pending invitation for email, verifies email immediately and skips redundant verification OTP email.
         deviceFingerprint:
           $ref: '#/components/schemas/DeviceFingerprintPayload'
-    AuthDiscoverRequest:
+    WorkspaceLogin:
       type: object
       additionalProperties: false
       required:
-      - email
+      - name
+      - brandColor
       properties:
-        email:
+        name:
           type: string
-          format: email
-          maxLength: 254
-    AuthDiscoverResponse:
-      type: object
-      additionalProperties: false
-      required:
-      - authMethod
-      - enforceSso
-      properties:
-        authMethod:
+        logoUrl:
           type: string
-          enum:
-          - password
-          - oidc
-          - saml
-        enforceSso:
-          type: boolean
-        tenantId:
-          anyOf:
-          - $ref: '#/components/schemas/Id'
-          - type: 'null'
-        tenantName:
-          anyOf:
-          - type: string
-          - type: 'null'
+        brandColor:
+          type: string
+          pattern: ^#[0-9A-Fa-f]{6}$
         ssoLoginUrl:
-          anyOf:
-          - type: string
-          - type: 'null'
+          type: string
+          format: uri
+          description: Left out when the workspace has no Single Sign-On.
     AuthLoginRequest:
       type: object
       additionalProperties: false
