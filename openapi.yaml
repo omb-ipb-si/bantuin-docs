@@ -1922,6 +1922,54 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/InboxViewingUpdate'
+  /widget/sites/{siteKey}/origins:
+    parameters:
+    - in: path
+      name: siteKey
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    get:
+      tags:
+      - Widget
+      operationId: listWidgetOrigins
+      summary: List the sites that may show the widget
+      description: The host of widget.html puts this list in the frame-ancestors directive, so browsers refuse to show the
+        widget anywhere else. An empty list means no external site.
+      security: []
+      responses:
+        '200':
+          description: Current list.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required:
+                    - origins
+                    properties:
+                      origins:
+                        type: array
+                        items:
+                          type: string
+                          format: uri
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+        default:
+          $ref: '#/components/responses/Error'
   /widget/sites/{siteKey}/sessions:
     parameters:
     - in: path
