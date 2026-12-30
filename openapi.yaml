@@ -9460,6 +9460,56 @@ paths:
                       $ref: '#/components/schemas/SecurityEventRecord'
                   meta:
                     $ref: '#/components/schemas/ResponseMeta'
+  /me/push:
+    get:
+      tags:
+      - Authentication
+      operationId: getMyPushKey
+      summary: Get the key a browser needs to subscribe to push notifications
+      security:
+      - Staff: []
+      responses:
+        '200':
+          description: Successful result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required:
+                    - publicKey
+                    properties:
+                      publicKey:
+                        type: string
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+    post:
+      tags:
+      - Authentication
+      operationId: saveMyPushSubscription
+      summary: Send push notifications to this browser until the login session ends
+      description: The same endpoint can be sent again; it then belongs to the current session. Only known browser push services are accepted.
+      security:
+      - Staff: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PushSubscriptionRequest'
+      responses:
+        '204':
+          description: Completed without a response body.
   /widget/device-fingerprint:
     post:
       tags:
@@ -15982,6 +16032,28 @@ components:
           type: boolean
         deviceFingerprint:
           $ref: '#/components/schemas/DeviceFingerprintPayload'
+    PushSubscriptionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - endpoint
+      - keys
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 2000
+        keys:
+          type: object
+          additionalProperties: false
+          required:
+          - p256dh
+          - auth
+          properties:
+            p256dh:
+              type: string
+            auth:
+              type: string
     StaffProfileUpdate:
       type: object
       additionalProperties: false
