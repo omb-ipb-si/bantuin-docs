@@ -16868,6 +16868,7 @@ components:
       - sendingDomain
       - fromName
       - fromLocalPart
+      - senderAddress
       - replyToSubdomain
       - dkimSelector
       - spfVerified
@@ -16890,6 +16891,11 @@ components:
           type: string
         fromLocalPart:
           type: string
+          description: Used before the @ only when the agent's name has no usable letters.
+        senderAddress:
+          type: string
+          description: Address that agent replies are sent from right now, with "nama" in place of the agent's first name.
+            <first name>@<sendingDomain> once the domain is verified, otherwise <first name>+<workspace>@<platform domain>.
         replyToSubdomain:
           type: string
         dkimSelector:
