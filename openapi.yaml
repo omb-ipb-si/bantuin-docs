@@ -3253,7 +3253,7 @@ paths:
       - Inbox
       operationId: setConversationSegments
       summary: Replace the segments of a conversation
-      description: Needs inbox.reply. Segments are free-form labels shared with AI Workflows. Names that differ only in case are one segment.
+      description: Needs inbox.reply. Segments are free-form labels shared with AI Workflows. Names that differ only in case are one segment. A takeover or a staff reply adds "live agent"; removing it returns control to the assistant and increments the version.
       responses:
         '200':
           description: Success.
