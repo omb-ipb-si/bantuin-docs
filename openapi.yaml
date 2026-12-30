@@ -9661,6 +9661,8 @@ paths:
       - Email continuity
       - Administration
       operationId: updateEmailContinuityPlugin
+      description: A new sendingDomain is registered with the mail provider, and dnsRecords lists what the customer has to
+        publish. Fails with 503 EMAIL_DOMAIN_UNAVAILABLE when the provider cannot register it; nothing is saved then.
       summary: Update Email Continuity plugin toggle, custom sending domain, grace period, and widget ask-email mode (none/optional/force)
       security:
       - Staff: []
@@ -9697,7 +9699,9 @@ paths:
       - Email continuity
       - Administration
       operationId: verifyEmailContinuityDns
-      summary: Verify tenant custom sending domain SPF, DKIM, DMARC, and ownership DNS records
+      description: Fails with 409 EMAIL_DOMAIN_TAKEN when another workspace already uses the domain, and with 503
+        EMAIL_DOMAIN_UNAVAILABLE when the mail provider cannot be reached.
+      summary: Check the ownership and DKIM records of the custom sending domain
       security:
       - Staff: []
       responses:
@@ -16919,7 +16923,6 @@ components:
           enum:
           - TXT
           - CNAME
-          - MX
         host:
           type: string
         value:
@@ -16938,11 +16941,6 @@ components:
       - fromName
       - fromLocalPart
       - senderAddress
-      - replyToSubdomain
-      - dkimSelector
-      - spfVerified
-      - dkimVerified
-      - dmarcVerified
       - domainVerified
       - graceSeconds
       - widgetEmailPromptMode
@@ -16965,18 +16963,10 @@ components:
           type: string
           description: Address that agent replies are sent from right now, with "nama" in place of the agent's first name.
             <first name>@<sendingDomain> once the domain is verified, otherwise <first name>+<workspace>@<platform domain>.
-        replyToSubdomain:
-          type: string
-        dkimSelector:
-          type: string
-        spfVerified:
-          type: boolean
-        dkimVerified:
-          type: boolean
-        dmarcVerified:
-          type: boolean
         domainVerified:
           type: boolean
+          description: The workspace proved it owns sendingDomain and the mail provider verified its DKIM records. Checked again
+            automatically; a domain that stops working goes back to false.
         lastVerifiedAt:
           anyOf:
           - type: string
@@ -17015,9 +17005,6 @@ components:
         fromLocalPart:
           type: string
           maxLength: 64
-        replyToSubdomain:
-          type: string
-          maxLength: 253
         graceSeconds:
           type: integer
           minimum: 0
