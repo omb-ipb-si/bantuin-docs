@@ -167,7 +167,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
-      description: Only return members in inboxes the caller can see; admins see the whole workspace.
+      description: Any member. Lists everyone in the workspace.
   /tenants/{tenantId}/members/{memberId}:
     parameters:
     - name: tenantId
@@ -184,7 +184,7 @@ paths:
       tags:
       - Administration
       operationId: updateMemberAccess
-      summary: Set role and permitted inboxes
+      summary: Set roles and permitted inboxes
       responses:
         '200':
           description: Successful result.
@@ -218,12 +218,12 @@ paths:
             schema:
               type: object
               properties:
-                role:
-                  type: string
-                  enum:
-                  - admin
-                  - agent
-                  - editor
+                roleIds:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Id'
+                  uniqueItems: true
+                  maxItems: 50
                 inboxIds:
                   type: array
                   items:
@@ -233,12 +233,12 @@ paths:
                   type: integer
                   minimum: 1
               required:
-              - role
+              - roleIds
               - inboxIds
               - expectedVersion
               additionalProperties: false
-      description: Admin only. Revoke affected streams immediately and unassign open threads in inaccessible inboxes. Reject
-        removal of the last admin.
+      description: Needs members.manage. Only roles below the caller's highest role, with no permission the caller lacks, can be
+        added or removed; admins may change any. Rejects taking the Admin role from the last admin.
     delete:
       tags:
       - Administration
@@ -252,7 +252,190 @@ paths:
               $ref: '#/components/headers/RequestId'
         default:
           $ref: '#/components/responses/Error'
-      description: Admin only. Revoke streams/jobs delegated to this membership. Reject removal of the last admin.
+      description: Needs members.manage. Revoke streams/jobs delegated to this membership. Reject removal of the last admin.
+  /tenants/{tenantId}/roles:
+    parameters:
+    - name: tenantId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    get:
+      tags:
+      - Administration
+      operationId: listRoles
+      summary: List the workspace's roles, highest first
+      description: Any member. The admin role comes first.
+      responses:
+        '200':
+          description: Successful result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Role'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+      - Administration
+      operationId: createRole
+      summary: Create a role
+      description: Needs roles.manage. The new role is the lowest one. A caller cannot give a permission they lack.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleCreate'
+      responses:
+        '201':
+          description: Successful result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    $ref: '#/components/schemas/Role'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags:
+      - Administration
+      operationId: reorderRoles
+      summary: Change the order of the roles
+      description: Needs roles.manage. Lists every role except admin, highest first. Only roles below the caller's highest role may move.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleOrder'
+      responses:
+        '200':
+          description: Successful result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Role'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+  /tenants/{tenantId}/roles/{roleId}:
+    parameters:
+    - name: tenantId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    - name: roleId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    patch:
+      tags:
+      - Administration
+      operationId: updateRole
+      summary: Change a role
+      description: Needs roles.manage. The admin role cannot be changed, and a caller cannot add or remove a permission they lack.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleUpdate'
+      responses:
+        '200':
+          description: Successful result.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    $ref: '#/components/schemas/Role'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags:
+      - Administration
+      operationId: deleteRole
+      summary: Delete a role
+      description: Needs roles.manage. Members lose the role. Built-in roles cannot be deleted.
+      responses:
+        '204':
+          description: Completed without a response body.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
   /tenants/{tenantId}/invitations:
     parameters:
     - name: tenantId
@@ -301,12 +484,12 @@ paths:
                 email:
                   type: string
                   format: email
-                role:
-                  type: string
-                  enum:
-                  - admin
-                  - agent
-                  - editor
+                roleIds:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Id'
+                  uniqueItems: true
+                  maxItems: 50
                 inboxIds:
                   type: array
                   items:
@@ -317,7 +500,7 @@ paths:
               - role
               - inboxIds
               additionalProperties: false
-      description: Admin only. Deliver an expiring single-use token out of band; never return the token in list results.
+      description: Needs members.manage. Deliver an expiring single-use token out of band; never return the token in list results.
     get:
       tags:
       - Administration
@@ -365,7 +548,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
-      description: Admin only.
+      description: Needs members.manage.
   /tenants/{tenantId}/invitations/{invitationId}:
     parameters:
     - name: tenantId
@@ -391,7 +574,7 @@ paths:
               $ref: '#/components/headers/RequestId'
         default:
           $ref: '#/components/responses/Error'
-      description: Admin only.
+      description: Needs members.manage.
   /tenants/{tenantId}/invitations/{invitationId}/resend:
     parameters:
     - name: tenantId
@@ -435,7 +618,7 @@ paths:
               $ref: '#/components/headers/RequestId'
         default:
           $ref: '#/components/responses/Error'
-      description: Admin only. Rotates the single-use invitation token, extends expiry by 7 days, and re-dispatches the invitation onboarding email.
+      description: Needs members.manage. Rotates the single-use invitation token, extends expiry by 7 days, and re-dispatches the invitation onboarding email.
   /me/accept-invitation:
     post:
       tags:
@@ -494,6 +677,7 @@ paths:
       - Administration
       operationId: listAccessibleInboxes
       summary: List accessible inboxes
+      description: Needs inbox.view.
       responses:
         '200':
           description: Successful result.
@@ -617,7 +801,7 @@ paths:
               required:
               - name
               additionalProperties: false
-      description: Admin only.
+      description: Needs workspace.manage.
   /tenants/{tenantId}/settings:
     parameters:
     - name: tenantId
@@ -656,7 +840,7 @@ paths:
               $ref: '#/components/headers/RequestId'
         default:
           $ref: '#/components/responses/Error'
-      description: Admin only.
+      description: Any member.
     put:
       tags:
       - Administration
@@ -694,7 +878,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/WorkspacePolicyUpdate'
-      description: Tenant admin only. Reject stale expectedVersion with 409. Origins must be exact HTTPS origins without paths.
+      description: Needs workspace.manage. Reject stale expectedVersion with 409. Origins must be exact HTTPS origins without paths.
         AI configuration fields are not accepted.
   /tenants/{tenantId}/privacy/jobs:
     parameters:
@@ -752,7 +936,7 @@ paths:
               - visitorId
               - kind
               additionalProperties: false
-      description: Admin only; identify the subject in this tenant before processing.
+      description: Needs privacy.manage. Identify the subject in this tenant before processing.
   /tenants/{tenantId}/privacy/jobs/{jobId}:
     parameters:
     - name: tenantId
@@ -796,7 +980,7 @@ paths:
               $ref: '#/components/headers/RequestId'
         default:
           $ref: '#/components/responses/Error'
-      description: Admin only.
+      description: Needs privacy.manage.
   /tenants/{tenantId}/privacy/jobs/{jobId}/export:
     parameters:
     - name: tenantId
@@ -856,7 +1040,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
-      description: 'Admin only. 409 until completed, 410 after expiry. Cache-Control: no-store.'
+      description: 'Needs privacy.manage. 409 until completed, 410 after expiry. Cache-Control: no-store.'
   /tenants/{tenantId}/audit:
     parameters:
     - name: tenantId
@@ -911,7 +1095,7 @@ paths:
       parameters:
       - $ref: '#/components/parameters/Cursor'
       - $ref: '#/components/parameters/Limit'
-      description: Admin only.
+      description: Needs audit.view.
   /tenants/{tenantId}/metrics:
     parameters:
     - name: tenantId
@@ -963,7 +1147,7 @@ paths:
         schema:
           type: string
           format: date-time
-      description: Admin only. End is exclusive; reject invalid ranges.
+      description: Any member. End is exclusive; reject invalid ranges.
   /tenants/{tenantId}/help-site:
     parameters:
     - name: tenantId
@@ -1002,7 +1186,7 @@ paths:
               $ref: '#/components/headers/RequestId'
         default:
           $ref: '#/components/responses/Error'
-      description: Admin or editor; siteKey is public, not an installation credential.
+      description: Any member. SiteKey is public, not an installation credential.
     put:
       tags:
       - Administration
@@ -1040,7 +1224,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/HelpBrandUpdate'
-      description: Admin only. defaultLocale must be in locales. Preserve canonical siteKey and validate configured URLs before
+      description: Needs help_site.manage. DefaultLocale must be in locales. Preserve canonical siteKey and validate configured URLs before
         publication.
   /widget/feedback:
     post:
@@ -1099,7 +1283,7 @@ paths:
       - Inbox
       operationId: listInboxConversations
       summary: List conversations in accessible inboxes
-      description: Newest activity first; keyset ties by conversation ID. Filters combine with AND. eventCursor marks the
+      description: Needs inbox.view. Newest activity first; keyset ties by conversation ID. Filters combine with AND. eventCursor marks the
         snapshot boundary for live updates; nextCursor only paginates this query. A widget conversation is listed once it
         has a message; before that it can only be read by ID.
       responses:
@@ -1175,7 +1359,7 @@ paths:
       - Inbox
       operationId: getInboxConversation
       summary: Get conversation and reply destination
-      description: Requires current inbox membership. Shows original installation, recipient and latest eligibility; never
+      description: Needs inbox.view. Requires current inbox membership. Shows original installation, recipient and latest eligibility; never
         merge routes by contact identity.
       responses:
         '200':
@@ -1220,7 +1404,7 @@ paths:
       - Inbox
       operationId: claimInboxConversation
       summary: Claim an unassigned conversation
-      description: Only the first competing claim succeeds. Assign the caller, notify and append audited assignment history.
+      description: Needs inbox.reply. Only the first competing claim succeeds. Assign the caller, notify and append audited assignment history.
         Compare expectedVersion and mutate atomically; increment the version on change.
       responses:
         '200':
@@ -1296,7 +1480,7 @@ paths:
       - Inbox
       operationId: setInboxAssignment
       summary: Assign, reassign or release one owner
-      description: Only a member with access to this inbox may become owner. null releases ownership. Audit old/new owner
+      description: Needs inbox.assign. Only a member with access to this inbox may become owner. null releases ownership. Audit old/new owner
         and actor, notify the new owner. Away does not unassign; access removal releases open work. Compare expectedVersion
         and mutate atomically; increment the version on change.
       responses:
@@ -1367,7 +1551,7 @@ paths:
       - Inbox
       operationId: setInboxConversationStatus
       summary: Resolve or reopen a conversation
-      description: Status is independent of ownership; a new inbound customer message reopens automatically and retains an
+      description: Needs inbox.reply. Status is independent of ownership; a new inbound customer message reopens automatically and retains an
         eligible owner. Compare expectedVersion and mutate atomically; increment the version on change.
       responses:
         '200':
@@ -1437,7 +1621,7 @@ paths:
       - Inbox
       operationId: takeOverInboxConversation
       summary: Take human control without moving the thread
-      description: Fence pending bot sends before commit. Preserve transcript, citations and eligible owner; no automatic
+      description: Needs inbox.reply. Fence pending bot sends before commit. Preserve transcript, citations and eligible owner; no automatic
         return to assistant control. Compare expectedVersion and mutate atomically; increment the version on change.
       responses:
         '200':
@@ -1507,7 +1691,7 @@ paths:
       - Inbox
       operationId: listInboxTimeline
       summary: Read events after a conversation sequence
-      description: Includes internal notes, assignment, unsupported media and separate delivery projections. Provider times
+      description: Needs inbox.view. Includes internal notes, assignment, unsupported media and separate delivery projections. Provider times
         do not reorder the transcript.
       responses:
         '200':
@@ -1565,7 +1749,7 @@ paths:
       - Inbox
       operationId: editInboxMessage
       summary: Change the text of a sent message or private note
-      description: Changed at the customer as well. 409 MESSAGE_LOCKED when it was emailed, or its channel does not allow it (any more).
+      description: Needs inbox.view. Changed at the customer as well. Own messages need messages.edit_own, all others messages.edit_any. 409 MESSAGE_LOCKED when it was emailed, or its channel does not allow it (any more).
       security:
       - Staff: []
       requestBody:
@@ -1582,7 +1766,7 @@ paths:
       - Inbox
       operationId: deleteInboxMessage
       summary: Delete a message
-      description: Also deleted at the customer. Admins may delete visitor messages, which only removes them from Bantuin. 409 MESSAGE_LOCKED as for edits.
+      description: Needs inbox.view. Also deleted at the customer. Own messages need messages.delete_own, all others messages.delete_any. A visitor's message is only removed from Bantuin. 409 MESSAGE_LOCKED as for edits.
       security:
       - Staff: []
       responses:
@@ -1600,6 +1784,7 @@ paths:
       - Inbox
       operationId: listReplyShortcuts
       summary: List the workspace's saved replies
+      description: Needs inbox.reply.
       security:
       - Staff: []
       responses:
@@ -1628,7 +1813,7 @@ paths:
       - Inbox
       operationId: createReplyShortcut
       summary: Save a reply for the whole team
-      description: 409 SHORTCUT_EXISTS when the command is taken.
+      description: Needs inbox.reply. 409 SHORTCUT_EXISTS when the command is taken.
       security:
       - Staff: []
       requestBody:
@@ -1673,6 +1858,7 @@ paths:
       - Inbox
       operationId: deleteReplyShortcut
       summary: Delete a saved reply
+      description: Needs inbox.reply.
       security:
       - Staff: []
       responses:
@@ -1695,7 +1881,7 @@ paths:
       - Inbox
       operationId: sendInboxReply
       summary: Queue a human reply to the original account
-      description: Identical clientMessageId replay returns the original receipt before version checks; changed payload under
+      description: Needs inbox.reply. Identical clientMessageId replay returns the original receipt before version checks; changed payload under
         that key is 409. Atomically check version, take human control, append text and enqueue only for the originating installation.
         No caller-supplied destination. Validate linked public revisions and any suggestion evidence; recheck policy and suggestion
         freshness at dispatch, including Instagram window. A receipt proves durable acceptance, not delivery.
@@ -1767,7 +1953,7 @@ paths:
       - Inbox
       operationId: addInboxPrivateNote
       summary: Append a private staff note
-      description: Identical clientMessageId replay returns the original receipt before version checks; changed payload under
+      description: Needs inbox.reply. Identical clientMessageId replay returns the original receipt before version checks; changed payload under
         that key is 409. Staff-visible only; never create an outbound command, include in email, or publish to widget streams.
       responses:
         '201':
@@ -1823,7 +2009,7 @@ paths:
       - Inbox
       operationId: decideUnknownInboxReply
       summary: Record a decision on an ambiguous send
-      description: Only for an unresolved unknown delivery of this thread. Reconcile first. A new send requires explicit human
+      description: Needs inbox.reply. Only for an unresolved unknown delivery of this thread. Reconcile first. A new send requires explicit human
         acceptance of duplicate risk and fresh channel-policy checks. Record one decision per clientDecisionId; never mark
         delivered without evidence. Uses the same atomic decision record as the installation command reconciliation route;
         concurrent decisions cannot schedule two new attempts.
@@ -1895,7 +2081,7 @@ paths:
       - Inbox
       operationId: markInboxRead
       summary: Advance the caller’s inbox read cursor
-      description: Monotonic for the authenticated member and thread; cannot exceed the visible timeline. Does not acknowledge
+      description: Needs inbox.view. Monotonic for the authenticated member and thread; cannot exceed the visible timeline. Does not acknowledge
         a visitor read.
       responses:
         '200':
@@ -1946,7 +2132,7 @@ paths:
       - Inbox
       operationId: listInboxAgentAvailability
       summary: List assignable teammates and current availability
-      description: Members with access to the inbox, which includes every admin. Effective availability accounts for heartbeat expiry; away agents may retain
+      description: Needs inbox.view. Members with access to the inbox. Effective availability accounts for heartbeat expiry; away agents may retain
         work.
       responses:
         '200':
@@ -1975,7 +2161,7 @@ paths:
       - Inbox
       operationId: updateAgentAvailability
       summary: Renew the caller’s availability lease
-      description: Expire to away if not renewed before expiresAt; renew about every minute. Changes are announced to staff
+      description: Needs inbox.view. Expire to away if not renewed before expiresAt; renew about every minute. Changes are announced to staff
         as availability.changed. Updates eligible inboxes only and does not change ownership.
       responses:
         '200':
@@ -2021,7 +2207,7 @@ paths:
       - Inbox
       operationId: setInboxViewing
       summary: Report the conversation the caller has open
-      description: Repeat about every 20 seconds while a conversation is open; the lease ends after 45 seconds. Send null when
+      description: Needs inbox.view. Repeat about every 20 seconds while a conversation is open; the lease ends after 45 seconds. Send null when
         leaving. Changes are announced to staff as viewer.changed. Staff only; visitors never see who is viewing.
       responses:
         '200':
@@ -2958,7 +3144,7 @@ paths:
       - Inbox
       operationId: uploadInboxImage
       summary: Upload an image or file to send
-      description: PNG or JPEG up to 5 MiB, or PDF, video (MP4, MOV, WebM) or audio (MP3, M4A, AAC, OGG, WAV, WebM) up to 16 MiB,
+      description: Needs inbox.reply. PNG or JPEG up to 5 MiB, or PDF, video (MP4, MOV, WebM) or audio (MP3, M4A, AAC, OGG, WAV, WebM) up to 16 MiB,
         stored privately. The format is read from the content. Send the returned imageId with the next message of this conversation; a
         file is sent once and unsent files are deleted after 24 hours. 503 when object storage is not configured.
       responses:
@@ -3016,7 +3202,7 @@ paths:
       - Inbox
       operationId: rewriteInboxDraft
       summary: Rewrite a staff draft with AI
-      description: Returns edited text for review and never sends. Only the draft goes to the model. Same system-admin rollout as
+      description: Needs inbox.reply. Returns edited text for review and never sends. Only the draft goes to the model. Same system-admin rollout as
         suggestions; 403 when disabled and 503 when no model answers.
       responses:
         '200':
@@ -3067,7 +3253,7 @@ paths:
       - Inbox
       operationId: setConversationSegments
       summary: Replace the segments of a conversation
-      description: Segments are free-form labels shared with AI Workflows. Names that differ only in case are one segment.
+      description: Needs inbox.reply. Segments are free-form labels shared with AI Workflows. Names that differ only in case are one segment.
       responses:
         '200':
           description: Success.
@@ -3112,7 +3298,7 @@ paths:
       - Inbox
       operationId: listLiveVisitors
       summary: List visitors online now
-      description: Visitors whose browser runs the chat widget, in inboxes the caller may open; those looking at the page first.
+      description: Needs visitors.view. Visitors whose browser runs the chat widget, in inboxes the caller may open; those looking at the page first.
       responses:
         '200':
           description: Success.
@@ -3160,7 +3346,7 @@ paths:
       - Inbox
       operationId: listVisitorPages
       summary: List pages the visitor opened
-      description: The 20 latest pages, newest first. Addresses have no query or fragment. Staff only.
+      description: Needs visitors.view. The 20 latest pages, newest first. Addresses have no query or fragment. Staff only.
       responses:
         '200':
           description: Success.
@@ -3206,7 +3392,7 @@ paths:
       - Inbox
       operationId: watchVisitor
       summary: Open or renew the live view of a visitor
-      description: Repeat about every second while watching; the view ends 15 seconds after the last call. The visitor sees that staff
+      description: Needs visitors.view. Repeat about every second while watching; the view ends 15 seconds after the last call. The visitor sees that staff
         are following and can stop it, which gives state stopped for one hour. Form values are masked in the visitor's browser and
         only the latest frame is kept, until the view ends.
       responses:
@@ -3246,7 +3432,7 @@ paths:
       - Inbox
       operationId: stopWatchingVisitor
       summary: End the live view
-      description: Deletes the page copy.
+      description: Needs visitors.view. Deletes the page copy.
       responses:
         '204':
           description: Done.
@@ -3272,7 +3458,7 @@ paths:
       - Inbox
       operationId: controlVisitor
       summary: Move, click, scroll or type on the page of a followed visitor
-      description: Works only while the live view is open. The visitor sees the staff cursor and name and can stop it. Actions
+      description: Needs visitors.control. Works only while the live view is open. The visitor sees the staff cursor and name and can stop it. Actions
         are handed to the visitor's browser at once and never stored or replayed; the audit log records who controlled which
         page. Passwords, one-time codes, card fields and files cannot be filled in. 409 LIVE_VIEW_ENDED when nobody is
         followed, 503 REALTIME_UNAVAILABLE when events cannot be delivered.
@@ -3312,6 +3498,7 @@ paths:
       - Administration
       operationId: getWidgetIdentityKey
       summary: Tell whether the workspace has a key for signing logged-in users
+      description: Needs security.manage.
       responses:
         '200':
           description: Success.
@@ -3341,7 +3528,7 @@ paths:
       - Administration
       operationId: createWidgetIdentityKey
       summary: Create the signing key and replace the previous one
-      description: The secret is returned only here. Tokens signed with the previous key stop working at once.
+      description: Needs security.manage. The secret is returned only here. Tokens signed with the previous key stop working at once.
       responses:
         '201':
           description: Key created.
@@ -3383,7 +3570,7 @@ paths:
       - Inbox
       operationId: suggestInboxAnswer
       summary: Draft a cited answer for human review
-      description: Requires an enabled system-admin rollout for this surface and current processing approval. Fail closed
+      description: Needs inbox.reply. Requires an enabled system-admin rollout for this surface and current processing approval. Fail closed
         on disablement before provider calls, cache hits and final output. Retrieve only this tenant’s current published public
         sections in the requested locale. Exact current system-admin-approved context-free FAQ pairs alone can use Redis,
         keyed by tenant, public audience, locale, question ID/version, knowledge version and answer policy. Revalidate sources
@@ -3489,7 +3676,7 @@ paths:
       - Inbox
       operationId: issueInboxRealtimeToken
       summary: Issue or refresh a short-lived inbox connection grant
-      description: Authorize active membership. Token binds subject, expiry and a server-assigned channel for this membership
+      description: Needs inbox.view. Authorize active membership. Token binds subject, expiry and a server-assigned channel for this membership
         and access generation. No client-supplied channel or publish rights. Reauthorize on refresh.
       x-centrifugo-publication:
         $ref: '#/components/schemas/InboxStreamEvent'
@@ -3947,7 +4134,7 @@ paths:
       - Knowledge
       operationId: searchStaffPublishedArticles
       summary: Find a published article for an agent reply
-      description: Requires current tenant staff membership (agents included); only current public content is eligible, not
+      description: Any member. Requires current tenant staff membership (agents included); only current public content is eligible, not
         editorial drafts. Search current locale-scoped titles and text. Return stable display links and the exact revision
         used, withholding stale snippets. An empty query result is an empty page.
       responses:
@@ -4000,7 +4187,7 @@ paths:
       - Knowledge
       operationId: getStaffPublishedArticle
       summary: Read the published revision for link insertion
-      description: Requires current tenant staff membership (agents included); only current public content is eligible, not
+      description: Any member. Requires current tenant staff membership (agents included); only current public content is eligible, not
         editorial drafts. Return current source with section anchors. A withdrawn publication yields 410 without content;
         nonexistent, foreign and never-published articles return 404.
       responses:
@@ -4051,7 +4238,7 @@ paths:
       - Knowledge
       operationId: listEditorialCategories
       summary: List all categories for editing
-      description: Requires tenant editor or admin membership. Includes empty categories and configured order in the selected
+      description: Any member. Includes empty categories and configured order in the selected
         locale.
       responses:
         '200':
@@ -4084,7 +4271,7 @@ paths:
       - Knowledge
       operationId: createKnowledgeCategory
       summary: Create a localized help category
-      description: Requires tenant editor or admin membership. An empty category is not visible on the help center.
+      description: Needs knowledge.edit. An empty category is not visible on the help center.
       responses:
         '201':
           description: Created.
@@ -4140,7 +4327,7 @@ paths:
       - Knowledge
       operationId: updateKnowledgeCategory
       summary: Rename or reorder a category
-      description: Requires tenant editor or admin membership. Locale is immutable. Name, description and sort order take
+      description: Needs knowledge.edit. Locale is immutable. Name, description and sort order take
         effect on the next public read. A version mismatch returns 409 without mutation; reload current state before retrying.
       responses:
         '200':
@@ -4209,7 +4396,7 @@ paths:
       - Knowledge
       operationId: removeKnowledgeCategory
       summary: Remove an unused category
-      description: Requires tenant editor or admin membership. Reject with 409 while referenced by any article revision or
+      description: Needs knowledge.edit. Reject with 409 while referenced by any article revision or
         by a concurrent edit. A version mismatch returns 409 without mutation; reload current state before retrying.
       responses:
         '204':
@@ -4248,7 +4435,7 @@ paths:
       - Knowledge
       operationId: listEditorialArticles
       summary: Browse editorial article status
-      description: Requires tenant editor or admin membership. Includes unpublished work. Status and readiness always refer
+      description: Any member. Includes unpublished work. Status and readiness always refer
         to the current publication, not the latest unpublished changes.
       responses:
         '200':
@@ -4290,7 +4477,7 @@ paths:
       - Knowledge
       operationId: createKnowledgeDraft
       summary: Create an article with its first draft revision
-      description: Requires tenant editor or admin membership. Assign a stable article ID and an immutable revision ID; locale
+      description: Needs knowledge.edit. Assign a stable article ID and an immutable revision ID; locale
         never changes. Require valid same-tenant and same-locale category and unique section anchors. Creating a draft does
         not publish it.
       responses:
@@ -4359,7 +4546,7 @@ paths:
       - Knowledge
       operationId: getEditorialArticle
       summary: Get authoritative article editing and readiness state
-      description: Requires tenant editor or admin membership. Use articleVersion for optimistic writes, latestRevisionId
+      description: Any member. Use articleVersion for optimistic writes, latestRevisionId
         for editing and publishedRevisionId to distinguish live copy.
       responses:
         '200':
@@ -4412,7 +4599,7 @@ paths:
       - Knowledge
       operationId: saveKnowledgeDraft
       summary: Save a new immutable draft revision
-      description: Requires tenant editor or admin membership. Accept a complete replacement of the editable content, append
+      description: Needs knowledge.edit. Accept a complete replacement of the editable content, append
         a new revision and increment articleVersion; leave the current publication, knowledgeVersion and public indexes untouched.
         Validate category scope and section anchors. A version mismatch returns 409 without mutation; reload current state
         before retrying.
@@ -4487,7 +4674,7 @@ paths:
       - Knowledge
       operationId: previewKnowledgeRevision
       summary: Preview a saved revision without publishing
-      description: Requires tenant editor or admin membership. Sanitized rendering model for the requested immutable revision,
+      description: Needs knowledge.edit. Sanitized rendering model for the requested immutable revision,
         never a public URL or capability token. Return 404 unless the revision belongs to this article and tenant.
       responses:
         '200':
@@ -4546,7 +4733,7 @@ paths:
       - Knowledge
       operationId: listKnowledgeRevisions
       summary: List immutable editorial revisions
-      description: Requires tenant editor or admin membership. Returns revisions newest first. Historical copies remain private
+      description: Needs knowledge.edit. Returns revisions newest first. Historical copies remain private
         regardless of current publication.
       responses:
         '200':
@@ -4593,7 +4780,7 @@ paths:
       - Knowledge
       operationId: getKnowledgeRevision
       summary: Read an immutable revision
-      description: Requires tenant editor or admin membership. Resolve revision only within this tenant and article. Include
+      description: Needs knowledge.edit. Resolve revision only within this tenant and article. Include
         content and section anchors for comparison.
       responses:
         '200':
@@ -4646,7 +4833,7 @@ paths:
       - Knowledge
       operationId: publishKnowledgeRevision
       summary: Publish the reviewed head revision
-      description: Requires tenant editor or admin membership. Require revisionId to equal latestRevisionId and expectedArticleVersion
+      description: Needs knowledge.publish. Require revisionId to equal latestRevisionId and expectedArticleVersion
         to match. Revalidate category, sanitize links/sections and enforce unique canonical routing. Atomically move the published
         pointer, advance tenant/locale knowledgeVersion, increment articleVersion and enqueue indexing. Public reads immediately
         use the new revision; old snippets, indexed text, cached FAQ answers and in-flight generations may not be served.
@@ -4723,7 +4910,7 @@ paths:
       - Knowledge
       operationId: withdrawKnowledgeArticle
       summary: Withdraw the current publication immediately
-      description: Requires tenant editor or admin membership. Require the named current publishedRevisionId and matching
+      description: Needs knowledge.publish. Require the named current publishedRevisionId and matching
         articleVersion. Atomically unpublish, advance tenant/locale knowledgeVersion and increment articleVersion. From the
         next request, no public/search/FAQ/AI surface can return the withdrawn content even during cache eviction, index lag
         or pending generation. Stable public URL is 410; historical messages remain intact. A version mismatch returns 409
@@ -4960,7 +5147,7 @@ paths:
       tags:
       - Installations
       summary: List channel installations
-      description: Tenant admin with connector access; includes pending and revoked bindings.
+      description: Any member. Includes pending and revoked bindings.
       responses:
         '200':
           description: Success.
@@ -4981,7 +5168,7 @@ paths:
       tags:
       - Installations
       summary: Register a channel in an inbox
-      description: Tenant admin with connector access and MFA. Operator must be an eligible tenant member. WhatsApp is tenant-hosted,
+      description: Needs channels.manage. Operator must be an eligible tenant member. WhatsApp is tenant-hosted,
         initially unpaired; the expected account identifier is not a session key. Widget/email adapters are provisioned internally.
         Instagram remains pending until account selection and subscription. No historical import. Account bindings are unique
         among non-revoked installations. Retries with the same tenant, actor and idempotency key replay the same operation
@@ -5045,7 +5232,7 @@ paths:
       tags:
       - Installations
       summary: Read a channel binding
-      description: Tenant admin with connector access. Never returns provider credentials.
+      description: Any member. Never returns provider credentials.
       responses:
         '200':
           description: Success.
@@ -5077,7 +5264,7 @@ paths:
       tags:
       - Installations
       summary: Change operator, label or dispatch state
-      description: Tenant admin with connector access. A pause immediately gates new dispatch, not history or receipts. Resume
+      description: Needs channels.manage. A pause immediately gates new dispatch, not history or receipts. Resume
         rechecks original account binding, permissions, pending deadlines and fresh provider health; cannot reactivate revoked
         credentials. A pending installation cannot bypass enrollment or account subscription.
       responses:
@@ -5134,7 +5321,7 @@ paths:
       tags:
       - Installations
       summary: Revoke an installation
-      description: Tenant admin with connector access. Idempotently revoke credentials, grants, and future dispatch; stop
+      description: Needs channels.manage. Idempotently revoke credentials, grants, and future dispatch; stop
         routing provider callbacks, preserve history and any possibly-sent attempts for reconciliation. WhatsApp device unlink
         and key erasure must be performed locally by the operator.
       responses:
@@ -5162,7 +5349,7 @@ paths:
       tags:
       - Installations
       summary: Inspect account, connector and queue health
-      description: Tenant admin with connector access. KMS reachability is derived by the server (stale after 90 seconds),
+      description: Any member. KMS reachability is derived by the server (stale after 90 seconds),
         separate from the last locally observed link and provider state. Absent times mean not observed.
       responses:
         '200':
@@ -5207,7 +5394,7 @@ paths:
       tags:
       - Installations
       summary: Issue a one-use WhatsApp enrollment grant
-      description: MFA tenant admin with connector access, pending WhatsApp install only. Invalidates any outstanding grant;
+      description: Needs channels.manage. Pending WhatsApp install only. Invalidates any outstanding grant;
         deliver the 10-minute KMS grant to the tenant operator out of band. Pairing codes, QR images, phone challenges, credentials,
         Signal keys and session backups never enter KMS. Pair only after enrollment exchange; during recovery validate the
         same linked account before dispatch.
@@ -5261,7 +5448,7 @@ paths:
       tags:
       - Installations
       summary: Replace an installation credential
-      description: MFA tenant admin with connector access; revoke the previous KMS credential and pending grants immediately.
+      description: Needs channels.manage. Revoke the previous KMS credential and pending grants immediately.
         For WhatsApp, exchange a fresh 10-minute grant on the existing local device (no re-pair); for managed installations,
         deliver the replacement to the hosted adapter internally. This does not rotate a Meta provider token. Revoked installs
         cannot rotate. If a response is lost, issue another rotation rather than replaying or disclosing an existing secret.
@@ -5869,7 +6056,7 @@ paths:
       tags:
       - Installations
       summary: List unresolved sends for this installation
-      description: Tenant admin/agent with access to this inbox. Reconcile with the native channel where possible before taking
+      description: Needs channels.manage. Reconcile with the native channel where possible before taking
         action.
       responses:
         '200':
@@ -5935,7 +6122,7 @@ paths:
       tags:
       - Installations
       summary: Record an operator decision on ambiguous dispatch
-      description: Tenant admin or authorized agent for this inbox. Compare current unknown attemptId; idempotent by decisionId,
+      description: Needs channels.manage. Compare current unknown attemptId; idempotent by decisionId,
         conflicting payload or stale attempt is 409. Stop leaves delivery unconfirmed without retry. Resend records actor
         and explicit duplicate risk before queuing a new attempt subject to current channel policy. Never mark confirmed delivery
         without provider evidence.
@@ -6004,7 +6191,7 @@ paths:
       tags:
       - Instagram
       summary: Start Meta Unified Login for this installation
-      description: MFA tenant admin with connector access. Use the registered redirect URI and config_id, request instagram_basic
+      description: Needs channels.manage. Use the registered redirect URI and config_id, request instagram_basic
         and instagram_manage_messages only. Server binds random single-use state to this admin, installation, tenant, browser
         cookie and expiry. Redirect the top-level browser to authorizationUrl. Also used for reconnect of the same bound account.
         No provider access token enters the SPA. Retries with the same tenant, actor and idempotency key replay the same operation
@@ -6168,7 +6355,7 @@ paths:
       tags:
       - Instagram
       summary: List professional accounts available for this flow
-      description: Only the initiating admin, installation and tenant before flow expiry. A reconnect flow only exposes the
+      description: Needs channels.manage. Only before the flow expires. A reconnect flow only exposes the
         previously bound professional account. No portfolio or provider token is returned.
       responses:
         '200':
@@ -6236,7 +6423,7 @@ paths:
       tags:
       - Instagram
       summary: Disconnect the Instagram account
-      description: Tenant admin. Deletes the stored access token and stops message delivery from Meta. Chats stay, and an
+      description: Needs channels.manage. Deletes the stored access token and stops message delivery from Meta. Chats stay, and an
         account can be connected again.
       responses:
         '200':
@@ -6284,7 +6471,7 @@ paths:
       tags:
       - Instagram
       summary: Bind an authorized account and subscribe it
-      description: Only initiating admin. Verify asset and permissions against the assigned professional accounts; reject
+      description: Needs channels.manage. Verify asset and permissions against the assigned professional accounts; reject
         account already bound elsewhere or changed on reconnect. Idempotent selection of the same account. Subscribe messages
         for that account and track authorized, subscribed and tested round trip separately; reconnect/permission loss stops
         dispatch. Runtime provider checks honor actual token lifecycle (no fixed refresh interval).
@@ -7006,6 +7193,7 @@ paths:
       - Internal KB
       operationId: getInternalKbConfig
       summary: Read tenant workspace capabilities and internal KB scope resolution settings
+      description: Any member.
       security:
       - Staff: []
       responses:
@@ -7038,6 +7226,7 @@ paths:
       - Internal KB
       operationId: updateInternalKbConfig
       summary: Update workspace capabilities, scope source (bantuin vs idp_claims), and IdP group mappings
+      description: Needs vault.manage.
       security:
       - Staff: []
       requestBody:
@@ -7115,6 +7304,7 @@ paths:
       - Internal KB
       operationId: createInternalKbScope
       summary: Create a new division or granular ACL scope with immutable monotonic scopeNum
+      description: Needs vault.manage.
       security:
       - Staff: []
       requestBody:
@@ -7161,6 +7351,7 @@ paths:
       - Internal KB
       operationId: deactivateInternalKbScope
       summary: Deactivate a scope without ever recycling its integer scopeNum
+      description: Needs vault.manage.
       security:
       - Staff: []
       responses:
@@ -7184,6 +7375,7 @@ paths:
       - Internal KB
       operationId: getInternalKbMemberScopes
       summary: Read effective Bantuin-managed scopes for a tenant member
+      description: Any member. Another member's scopes need vault.manage.
       security:
       - Staff: []
       responses:
@@ -7216,6 +7408,7 @@ paths:
       - Internal KB
       operationId: setInternalKbMemberScopes
       summary: Replace Bantuin-managed division/ACL scopes for a member
+      description: Needs vault.manage.
       security:
       - Staff: []
       requestBody:
@@ -7265,6 +7458,7 @@ paths:
       - Internal KB
       operationId: listInternalKbApiKeys
       summary: List server-to-server scoped API keys for 3rd-party backends
+      description: Needs vault.manage.
       security:
       - Staff: []
       responses:
@@ -7299,6 +7493,7 @@ paths:
       - Internal KB
       operationId: createInternalKbApiKey
       summary: Create a scoped server-to-server API key (kb:ingest, kb:query, kb:session_mint)
+      description: Needs vault.manage.
       security:
       - Staff: []
       requestBody:
@@ -7345,6 +7540,7 @@ paths:
       - Internal KB
       operationId: revokeInternalKbApiKey
       summary: Revoke a server-to-server API key immediately
+      description: Needs vault.manage.
       security:
       - Staff: []
       responses:
@@ -7447,6 +7643,7 @@ paths:
       - Internal KB
       operationId: upsertInternalKbDocument
       summary: Create or idempotently upsert (by externalId) an internal meeting minute and index chunks
+      description: Needs vault.documents.manage.
       security: &id003
       - Staff: []
       - InternalKbApiKey: []
@@ -7489,6 +7686,7 @@ paths:
       - Internal KB
       operationId: uploadInternalKbDocument
       summary: Upload and deterministically parse .md, .txt, .docx, digital .pdf, .vtt, or .srt meeting minutes (0 LLM parse
+      description: Needs vault.documents.manage.
         tokens)
       security: *id003
       requestBody:
@@ -7588,6 +7786,7 @@ paths:
       - Internal KB
       operationId: updateInternalKbDocument
       summary: Update document content or ACL scopes and re-index changed chunks via SHA-256 reuse
+      description: Needs vault.documents.manage.
       security: *id003
       requestBody:
         required: true
@@ -7625,6 +7824,7 @@ paths:
       - Internal KB
       operationId: deleteInternalKbDocument
       summary: Delete/revoke an internal document immediately from search and RAG
+      description: Needs vault.documents.manage.
       security: *id003
       responses:
         '204':
@@ -7946,6 +8146,7 @@ paths:
       - Workflows
       operationId: getAiWorkflowPlugin
       summary: Read AI Workflow plugin enabled state and active channels
+      description: Any member.
       security:
       - Staff: []
       responses:
@@ -7978,6 +8179,7 @@ paths:
       - Workflows
       operationId: updateAiWorkflowPlugin
       summary: Enable or disable the AI Workflow plugin for this tenant
+      description: Needs workflows.manage.
       security:
       - Staff: []
       requestBody:
@@ -8019,6 +8221,7 @@ paths:
       - Workflows
       operationId: listWorkflowScenarios
       summary: List AI workflow scenarios for this tenant
+      description: Any member.
       security:
       - Staff: []
       responses:
@@ -8053,6 +8256,7 @@ paths:
       - Workflows
       operationId: createWorkflowScenario
       summary: Create a new AI workflow scenario
+      description: Needs workflows.manage.
       security:
       - Staff: []
       requestBody:
@@ -8094,6 +8298,7 @@ paths:
       - Workflows
       operationId: importCrispWorkflowScenario
       summary: Import a Crisp Bot Scenario JSON (e.g. MagicReply AI Bot Livechat) into Bantuin
+      description: Needs workflows.manage.
       security:
       - Staff: []
       requestBody:
@@ -8141,6 +8346,7 @@ paths:
       - Workflows
       operationId: getWorkflowScenario
       summary: Get a workflow scenario and its graph
+      description: Any member.
       security:
       - Staff: []
       responses:
@@ -8173,6 +8379,7 @@ paths:
       - Workflows
       operationId: updateWorkflowScenario
       summary: Save draft graph, toggle enabled/channels, or publish a workflow scenario
+      description: Needs workflows.manage.
       security:
       - Staff: []
       requestBody:
@@ -8211,6 +8418,7 @@ paths:
       - Workflows
       operationId: deleteWorkflowScenario
       summary: Delete a workflow scenario
+      description: Needs workflows.manage.
       security:
       - Staff: []
       responses:
@@ -8234,6 +8442,7 @@ paths:
       - Workflows
       operationId: simulateWorkflowScenario
       summary: Dry-run a workflow scenario with a test message or picker button click (Test Workflow)
+      description: Any member.
       security:
       - Staff: []
       requestBody:
@@ -8286,6 +8495,7 @@ paths:
       - Installations
       operationId: getWhatsappSession
       summary: Read live HyperMeow WhatsApp linked-device session and pairing state for Org Admin
+      description: Needs channels.manage.
       security:
       - Staff: []
       responses:
@@ -8322,6 +8532,7 @@ paths:
       - Installations
       operationId: startWhatsappQrPairing
       summary: Start HyperMeow WhatsApp QR code pairing for Org Admin self-login (no-store)
+      description: Needs channels.manage.
       security:
       - Staff: []
       responses:
@@ -8358,6 +8569,7 @@ paths:
       - Installations
       operationId: startWhatsappPairCode
       summary: Request an 8-digit HyperMeow WhatsApp phone pairing code for Org Admin self-login (no-store)
+      description: Needs channels.manage.
       security:
       - Staff: []
       requestBody:
@@ -8400,6 +8612,7 @@ paths:
       - Installations
       operationId: logoutWhatsappSession
       summary: Disconnect and unlink the Org Admin WhatsApp device from HyperMeow
+      description: Needs channels.manage.
       security:
       - Staff: []
       responses:
@@ -8911,6 +9124,7 @@ paths:
       - Onboarding
       operationId: updateTenantBranding
       summary: Update workspace name, logo, brand color, and website domain
+      description: Needs workspace.manage.
       security:
       - Staff: []
       requestBody:
@@ -8946,6 +9160,7 @@ paths:
       - Enterprise SSO
       operationId: getTenantSsoConfig
       summary: Get per-tenant OIDC and SAML 2.0 SSO configuration
+      description: Needs security.manage.
       security:
       - Staff: []
       responses:
@@ -8972,6 +9187,7 @@ paths:
       - Enterprise SSO
       operationId: replaceTenantSsoConfig
       summary: Update per-tenant OIDC or SAML 2.0 SSO configuration
+      description: Needs security.manage.
       security:
       - Staff: []
       requestBody:
@@ -9007,6 +9223,7 @@ paths:
       - Enterprise SSO
       operationId: testTenantSsoConfig
       summary: Validate OIDC discovery or SAML 2.0 IdP metadata XML and certificates
+      description: Needs security.manage.
       security:
       - Staff: []
       responses:
@@ -9694,6 +9911,7 @@ paths:
       - Contacts
       operationId: listTenantContacts
       summary: List registered visitors and fingerprinted contacts for a workspace
+      description: Any member.
       security:
       - Staff: []
       parameters:
@@ -9755,6 +9973,7 @@ paths:
       - Contacts
       operationId: createTenantContact
       summary: Create a contact record manually inside the workspace
+      description: Needs contacts.edit.
       security:
       - Staff: []
       requestBody:
@@ -9795,6 +10014,7 @@ paths:
       - Contacts
       operationId: getTenantContact
       summary: Inspect a workspace contact, linked conversations, and multi-signal device fingerprints
+      description: Any member.
       security:
       - Staff: []
       responses:
@@ -9821,6 +10041,7 @@ paths:
       - Contacts
       operationId: updateTenantContact
       summary: Update contact identity, segments, notes, and custom attributes
+      description: Needs contacts.edit.
       security:
       - Staff: []
       requestBody:
@@ -9853,6 +10074,7 @@ paths:
       - Contacts
       operationId: deleteTenantContact
       summary: Erase contact profile and associated device fingerprints (UU PDP / GDPR)
+      description: Needs contacts.delete.
       security:
       - Staff: []
       responses:
@@ -9942,6 +10164,7 @@ paths:
       - Knowledge
       operationId: uploadTenantMedia
       summary: Upload workspace logo or Help Center article image to R2/S3 object storage
+      description: Any member. A logo needs workspace.manage, an article image knowledge.edit.
       security:
       - Staff: []
       requestBody:
@@ -10026,6 +10249,7 @@ paths:
       - Administration
       operationId: getEmailContinuityPlugin
       summary: Get Email Continuity plugin configuration, custom sending domain DNS records, and widget ask-email mode
+      description: Any member.
       security:
       - Staff: []
       responses:
@@ -10052,7 +10276,7 @@ paths:
       - Email continuity
       - Administration
       operationId: updateEmailContinuityPlugin
-      description: A new sendingDomain is registered with the mail provider, and dnsRecords lists what the customer has to
+      description: Needs channels.manage. A new sendingDomain is registered with the mail provider, and dnsRecords lists what the customer has to
         publish. Fails with 503 EMAIL_DOMAIN_UNAVAILABLE when the provider cannot register it; nothing is saved then.
       summary: Update Email Continuity plugin toggle, custom sending domain, grace period, and widget ask-email mode (none/optional/force)
       security:
@@ -10090,7 +10314,7 @@ paths:
       - Email continuity
       - Administration
       operationId: verifyEmailContinuityDns
-      description: Fails with 409 EMAIL_DOMAIN_TAKEN when another workspace already uses the domain, and with 503
+      description: Needs channels.manage. Fails with 409 EMAIL_DOMAIN_TAKEN when another workspace already uses the domain, and with 503
         EMAIL_DOMAIN_UNAVAILABLE when the mail provider cannot be reached.
       summary: Check the ownership and DKIM records of the custom sending domain
       security:
@@ -10125,8 +10349,8 @@ components:
       type: http
       scheme: bearer
       bearerFormat: OIDC access token
-      description: Staff access token issued by the configured identity provider. Enforce active tenant/inbox membership and
-        role per operation; MFA for admins.
+      description: Staff access token issued by the configured identity provider. Every operation in a
+        workspace needs an active membership there, and the permission it names.
     Visitor:
       type: http
       scheme: bearer
@@ -10284,12 +10508,16 @@ components:
           type: string
           minLength: 1
           maxLength: 250
-        role:
-          type: string
-          enum:
-          - admin
-          - agent
-          - editor
+        roles:
+          type: array
+          description: The caller's roles, highest first.
+          items:
+            $ref: '#/components/schemas/RoleSummary'
+        permissions:
+          type: array
+          description: Everything the caller's roles allow together.
+          items:
+            $ref: '#/components/schemas/Permission'
         inboxIds:
           type: array
           items:
@@ -10322,7 +10550,8 @@ components:
       required:
       - tenantId
       - name
-      - role
+      - roles
+      - permissions
       - inboxIds
       additionalProperties: false
     StaffIdentity:
@@ -10392,12 +10621,15 @@ components:
           type: string
           format: uri
           description: Profile photo of the member.
-        role:
-          type: string
-          enum:
-          - admin
-          - agent
-          - editor
+        roleIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+          uniqueItems: true
+          maxItems: 50
+        manageable:
+          type: boolean
+          description: Whether the caller may change or remove this member.
         inboxIds:
           type: array
           items:
@@ -10408,9 +10640,150 @@ components:
       required:
       - memberId
       - displayName
-      - role
+      - roleIds
+      - manageable
       - inboxIds
       - version
+      additionalProperties: false
+    Permission:
+      type: string
+      description: What a role can allow. Operations name the one they need; a member's roles add up.
+      enum:
+      - workspace.manage
+      - members.manage
+      - roles.manage
+      - security.manage
+      - privacy.manage
+      - audit.view
+      - channels.manage
+      - inbox.view
+      - inbox.view_all
+      - inbox.reply
+      - inbox.assign
+      - visitors.view
+      - visitors.control
+      - contacts.edit
+      - contacts.delete
+      - knowledge.edit
+      - knowledge.publish
+      - help_site.manage
+      - workflows.manage
+      - vault.documents.manage
+      - vault.manage
+      - messages.edit_own
+      - messages.delete_own
+      - messages.edit_any
+      - messages.delete_any
+    RoleSummary:
+      type: object
+      properties:
+        roleId:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        color:
+          type: string
+          pattern: ^#[0-9A-Fa-f]{6}$
+      required:
+      - roleId
+      - name
+      - color
+      additionalProperties: false
+    Role:
+      type: object
+      properties:
+        roleId:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        color:
+          type: string
+          pattern: ^#[0-9A-Fa-f]{6}$
+        permissions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Permission'
+        builtIn:
+          type: boolean
+          description: Admin, agent and editor exist in every workspace and cannot be deleted.
+        memberCount:
+          type: integer
+          minimum: 0
+        version:
+          type: integer
+          minimum: 1
+        editable:
+          type: boolean
+          description: Whether the caller may change this role. Never true for the admin role.
+        assignable:
+          type: boolean
+          description: Whether the caller may give this role to someone or take it away.
+      required:
+      - roleId
+      - name
+      - color
+      - permissions
+      - builtIn
+      - memberCount
+      - version
+      - editable
+      - assignable
+      additionalProperties: false
+    RoleCreate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+        color:
+          type: string
+          pattern: ^#[0-9A-Fa-f]{6}$
+        permissions:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Permission'
+      required:
+      - name
+      - color
+      - permissions
+      additionalProperties: false
+    RoleUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+        color:
+          type: string
+          pattern: ^#[0-9A-Fa-f]{6}$
+        permissions:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Permission'
+        expectedVersion:
+          type: integer
+          minimum: 1
+      required:
+      - name
+      - color
+      - permissions
+      - expectedVersion
+      additionalProperties: false
+    RoleOrder:
+      type: object
+      properties:
+        roleIds:
+          type: array
+          uniqueItems: true
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/Id'
+      required:
+      - roleIds
       additionalProperties: false
     WorkspaceInvitation:
       type: object
@@ -10420,12 +10793,12 @@ components:
         email:
           type: string
           format: email
-        role:
-          type: string
-          enum:
-          - admin
-          - agent
-          - editor
+        roleIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+          uniqueItems: true
+          maxItems: 50
         inboxIds:
           type: array
           items:
@@ -10443,7 +10816,7 @@ components:
       required:
       - invitationId
       - email
-      - role
+      - roleIds
       - inboxIds
       - expiresAt
       - state
@@ -16553,10 +16926,7 @@ components:
             type: string
         autoProvisionRole:
           anyOf:
-          - type: string
-            enum:
-            - agent
-            - editor
+          - $ref: '#/components/schemas/Id'
           - type: 'null'
         oidcIssuerUrl:
           type: string
@@ -16620,10 +16990,7 @@ components:
             type: string
         autoProvisionRole:
           anyOf:
-          - type: string
-            enum:
-            - agent
-            - editor
+          - $ref: '#/components/schemas/Id'
           - type: 'null'
         oidcIssuerUrl:
           type: string
@@ -16879,7 +17246,7 @@ components:
       - tenantId
       - tenantName
       - tenantStatus
-      - role
+      - roles
       properties:
         tenantId:
           $ref: '#/components/schemas/Id'
@@ -16887,12 +17254,11 @@ components:
           type: string
         tenantStatus:
           $ref: '#/components/schemas/TenantStatus'
-        role:
-          type: string
-          enum:
-          - admin
-          - agent
-          - editor
+        roles:
+          type: array
+          description: Role names, highest first.
+          items:
+            type: string
     PlatformUserRecord:
       type: object
       additionalProperties: false
