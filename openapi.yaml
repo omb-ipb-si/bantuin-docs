@@ -11310,6 +11310,10 @@ components:
         windowExpiresAt:
           type: string
           format: date-time
+        humanReplyExpiresAt:
+          type: string
+          format: date-time
+          description: Instagram only. After windowExpiresAt the assistant is silent, but staff can reply until this time.
       required:
       - channel
       - installationId
