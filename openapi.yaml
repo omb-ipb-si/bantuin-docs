@@ -3486,6 +3486,47 @@ paths:
               $ref: '#/components/headers/RequestId'
         default:
           $ref: '#/components/responses/Error'
+  /tenants/{tenantId}/conversations/{conversationId}/typing:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    - in: path
+      name: conversationId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    put:
+      tags:
+      - Inbox
+      operationId: setInboxTyping
+      summary: Show the customer that a reply is being written
+      description: Needs inbox.reply. The website chat shows the first name and photo of the member; WhatsApp shows "typing…" and marks the unanswered
+        messages as read. Other channels ignore it. Send true again every few seconds while someone types and false when they
+        stop. Never stored. 409 CHANNEL_UNAVAILABLE when WhatsApp is not connected, 503 REALTIME_UNAVAILABLE when events
+        cannot be delivered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - typing
+              properties:
+                typing:
+                  type: boolean
+      responses:
+        '204':
+          description: Passed on.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
   /tenants/{tenantId}/widget-identity-key:
     parameters:
     - in: path
@@ -13188,6 +13229,48 @@ components:
         - readThroughSequence
     WidgetStreamEvent:
       oneOf:
+      - type: object
+        additionalProperties: false
+        description: Someone is writing a reply, or stopped. Never stored, so hide it when no newer event arrives within 15 seconds.
+        properties:
+          cursor:
+            type: string
+            minLength: 1
+            maxLength: 2048
+          occurredAt:
+            type: string
+            format: date-time
+          conversationId:
+            $ref: '#/components/schemas/Id'
+          type:
+            type: string
+            const: typing.changed
+          typing:
+            type: boolean
+          by:
+            type: string
+            enum:
+            - staff
+            - assistant
+          author:
+            type: object
+            additionalProperties: false
+            description: The member who types, by first name. Absent for the assistant.
+            properties:
+              name:
+                type: string
+              avatarUrl:
+                type: string
+                format: uri
+            required:
+            - name
+        required:
+        - cursor
+        - occurredAt
+        - conversationId
+        - type
+        - typing
+        - by
       - type: object
         additionalProperties: false
         description: A message was edited or deleted. Its sequence is old, so load the timeline again.
