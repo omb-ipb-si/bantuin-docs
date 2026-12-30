@@ -238,7 +238,8 @@ paths:
               - expectedVersion
               additionalProperties: false
       description: Needs members.manage. Only roles below the caller's highest role, with no permission the caller lacks, can be
-        added or removed; admins may change any. Rejects taking the Admin role from the last admin.
+        added or removed; admins may change any. 409 OWNER_LOCKED
+        when the owner would lose the Admin role, LAST_ADMIN when no admin would be left.
     delete:
       tags:
       - Administration
@@ -252,7 +253,7 @@ paths:
               $ref: '#/components/headers/RequestId'
         default:
           $ref: '#/components/responses/Error'
-      description: Needs members.manage. Revoke streams/jobs delegated to this membership. Reject removal of the last admin.
+      description: Needs members.manage. Revoke streams/jobs delegated to this membership. 409 OWNER_LOCKED for the owner, LAST_ADMIN for the last admin.
   /tenants/{tenantId}/roles:
     parameters:
     - name: tenantId
@@ -664,7 +665,7 @@ paths:
               required:
               - token
               additionalProperties: false
-      description: Requires signed-in subject with verified email matching the invitation; consumes token atomically.
+      description: 403 INVITATION_EMAIL_MISMATCH when the account's email address is not the invited one. Requires signed-in subject with verified email matching the invitation; consumes token atomically.
   /tenants/{tenantId}/inboxes:
     parameters:
     - name: tenantId
@@ -8988,6 +8989,14 @@ paths:
       - Authentication
       operationId: enrollMyMfa
       summary: Generate a TOTP MFA secret, otpauth URI, and recovery codes
+      description: The new secret and recovery codes count only after confirmation. 403 EMAIL_NOT_VERIFIED until the email
+        address is verified; 403 REAUTHENTICATION_REQUIRED when the login is older than 10 minutes and the body proves nothing.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reauthentication'
       security:
       - Staff: []
       responses:
@@ -9749,6 +9758,8 @@ paths:
       - Authentication
       operationId: beginPasskeyRegistration
       summary: Begin WebAuthn / Passkey attestation challenge to enroll a new Passkey
+      description: 403 EMAIL_NOT_VERIFIED until the email address is verified; 403 REAUTHENTICATION_REQUIRED when the login
+        is older than 10 minutes and the body proves nothing.
       security:
       - Staff: []
       requestBody:
@@ -9756,7 +9767,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PasskeyBeginRequest'
+              $ref: '#/components/schemas/PasskeyRegisterBeginRequest'
       responses:
         '200':
           description: Successful result
@@ -9952,7 +9963,7 @@ paths:
       - Contacts
       operationId: listTenantContacts
       summary: List registered visitors and fingerprinted contacts for a workspace
-      description: Any member.
+      description: Needs inbox.view or contacts.edit. Conversations appear only from inboxes the caller can open.
       security:
       - Staff: []
       parameters:
@@ -10055,7 +10066,7 @@ paths:
       - Contacts
       operationId: getTenantContact
       summary: Inspect a workspace contact, linked conversations, and multi-signal device fingerprints
-      description: Any member.
+      description: Needs inbox.view or contacts.edit. Conversations appear only from inboxes the caller can open.
       security:
       - Staff: []
       responses:
@@ -10668,6 +10679,9 @@ components:
             $ref: '#/components/schemas/Id'
           uniqueItems: true
           maxItems: 50
+        owner:
+          type: boolean
+          description: Created the workspace. Always stays in it as an admin.
         manageable:
           type: boolean
           description: Whether the caller may change or remove this member.
@@ -10682,6 +10696,7 @@ components:
       - memberId
       - displayName
       - roleIds
+      - owner
       - manageable
       - inboxIds
       - version
@@ -12626,7 +12641,7 @@ components:
           description: Stable client-generated opaque key; reuse only for the same logical write.
         text:
           type: string
-          maxLength: 4096
+          maxLength: 10000
           description: 'WhatsApp-style markers format the text: *bold*, _italic_, ~strike~ and `code`. May be empty only with imageId.'
         imageId:
           $ref: '#/components/schemas/Id'
@@ -13494,6 +13509,11 @@ components:
         customDomainTarget:
           type: string
           description: Host the custom domain CNAME must point at. Only in staff responses.
+        customDomainRecords:
+          type: array
+          description: DNS record that proves this workspace owns the custom domain. Only in staff responses.
+          items:
+            $ref: '#/components/schemas/EmailDnsRecord'
       required:
       - siteKey
       - displayName
@@ -14245,6 +14265,8 @@ components:
             $ref: '#/components/schemas/Id'
           expectedProviderAccountId:
             $ref: '#/components/schemas/Id'
+            deprecated: true
+            description: Ignored. The number is recorded when the device is paired.
           acceptUnofficialProviderRisk:
             const: true
             type: boolean
@@ -14256,7 +14278,6 @@ components:
         - inboxId
         - label
         - operatorId
-        - expectedProviderAccountId
         - acceptUnofficialProviderRisk
         - acceptCloudMessageProcessing
         additionalProperties: false
@@ -17456,6 +17477,31 @@ components:
           type: string
           format: email
           maxLength: 254
+    Reauthentication:
+      type: object
+      additionalProperties: false
+      description: Proof that the person at the keyboard owns the account. One of the two is enough.
+      properties:
+        currentPassword:
+          type: string
+          maxLength: 200
+        code:
+          type: string
+          maxLength: 32
+          description: Current authenticator code.
+    PasskeyRegisterBeginRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        currentPassword:
+          type: string
+          maxLength: 200
+        code:
+          type: string
+          maxLength: 32
     PasskeyBeginRequest:
       type: object
       additionalProperties: false
