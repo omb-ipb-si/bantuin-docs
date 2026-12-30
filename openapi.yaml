@@ -1810,7 +1810,7 @@ paths:
       - Inbox
       operationId: listInboxAgentAvailability
       summary: List assignable teammates and current availability
-      description: Members of the same inbox only. Effective availability accounts for heartbeat expiry; away agents may retain
+      description: Members with access to the inbox, which includes every admin. Effective availability accounts for heartbeat expiry; away agents may retain
         work.
       responses:
         '200':
@@ -1839,7 +1839,8 @@ paths:
       - Inbox
       operationId: updateAgentAvailability
       summary: Renew the caller’s availability lease
-      description: Expire to away if not renewed before expiresAt. Updates eligible inboxes only and does not change ownership.
+      description: Expire to away if not renewed before expiresAt; renew about every minute. Changes are announced to staff
+        as availability.changed. Updates eligible inboxes only and does not change ownership.
       responses:
         '200':
           description: Success.
@@ -1872,6 +1873,54 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/InboxAvailabilityUpdate'
+  /tenants/{tenantId}/me/viewing:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    put:
+      tags:
+      - Inbox
+      operationId: setInboxViewing
+      summary: Report the conversation the caller has open
+      description: Repeat about every 20 seconds while a conversation is open; the lease ends after 45 seconds. Send null when
+        leaving. Changes are announced to staff as viewer.changed. Staff only; visitors never see who is viewing.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InboxViewer'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxViewingUpdate'
   /widget/sites/{siteKey}/sessions:
     parameters:
     - in: path
@@ -2106,6 +2155,135 @@ paths:
           minimum: 0
         description: Exclusive per-thread sequence; default 0.
       - $ref: '#/components/parameters/Limit'
+      security:
+      - Visitor: []
+  /widget/conversation/images:
+    post:
+      tags:
+      - Widget
+      operationId: uploadWidgetImage
+      summary: Upload an image to send to support
+      description: PNG or JPEG up to 5 MiB, stored privately. Send the returned imageId with the next message of this conversation; an
+        image is sent once and unsent images are deleted after 24 hours. 503 when object storage is not configured.
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    $ref: '#/components/schemas/ChatImageUpload'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      security:
+      - Visitor: []
+  /widget/conversation/pages:
+    post:
+      tags:
+      - Widget
+      operationId: recordWidgetPage
+      summary: Report the page the visitor is on
+      description: The server drops the query and fragment and keeps the 50 latest pages.
+      responses:
+        '204':
+          description: Done.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WidgetPageReport'
+      security:
+      - Visitor: []
+  /widget/conversation/browse:
+    post:
+      tags:
+      - Widget
+      operationId: pushBrowseFrame
+      summary: Send the current view while staff are watching
+      description: Send only after browse.changed or a presence lease with watched true, and stop when watched is false. Unrequested
+        frames are dropped.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    $ref: '#/components/schemas/WidgetBrowseStatus'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrowseFrame'
+      security:
+      - Visitor: []
+    delete:
+      tags:
+      - Widget
+      operationId: stopBrowse
+      summary: Stop staff from following this visitor
+      description: Deletes the page copy and blocks a new live view for one hour.
+      responses:
+        '204':
+          description: Done.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
       security:
       - Visitor: []
   /widget/conversation/messages:
@@ -2577,6 +2755,319 @@ paths:
               $ref: '#/components/schemas/WidgetTrackingEvent'
       security:
       - Visitor: []
+  /tenants/{tenantId}/conversations/{conversationId}/images:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    - in: path
+      name: conversationId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    post:
+      tags:
+      - Inbox
+      operationId: uploadInboxImage
+      summary: Upload an image to send
+      description: PNG or JPEG up to 5 MiB, stored privately. Send the returned imageId with the next message of this conversation; an
+        image is sent once and unsent images are deleted after 24 hours. 503 when object storage is not configured.
+      responses:
+        '201':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    $ref: '#/components/schemas/ChatImageUpload'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+  /tenants/{tenantId}/conversations/{conversationId}/rewrites:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    - in: path
+      name: conversationId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    post:
+      tags:
+      - Inbox
+      operationId: rewriteInboxDraft
+      summary: Rewrite a staff draft with AI
+      description: Returns edited text for review and never sends. Only the draft goes to the model. Same system-admin rollout as
+        suggestions; 403 when disabled and 503 when no model answers.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    $ref: '#/components/schemas/InboxRewrite'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InboxRewriteRequest'
+  /tenants/{tenantId}/conversations/{conversationId}/segments:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    - in: path
+      name: conversationId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    put:
+      tags:
+      - Inbox
+      operationId: setConversationSegments
+      summary: Replace the segments of a conversation
+      description: Segments are free-form labels shared with AI Workflows. Names that differ only in case are one segment.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    $ref: '#/components/schemas/InboxConversation'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationSegmentsUpdate'
+  /tenants/{tenantId}/visitors:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    get:
+      tags:
+      - Inbox
+      operationId: listLiveVisitors
+      summary: List visitors online now
+      description: Visitors whose browser runs the chat widget, in inboxes the caller may open; those looking at the page first.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LiveVisitor'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+  /tenants/{tenantId}/conversations/{conversationId}/pages:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    - in: path
+      name: conversationId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    get:
+      tags:
+      - Inbox
+      operationId: listVisitorPages
+      summary: List pages the visitor opened
+      description: The 20 latest pages, newest first. Addresses have no query or fragment. Staff only.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VisitorPage'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+  /tenants/{tenantId}/conversations/{conversationId}/watch:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    - in: path
+      name: conversationId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    put:
+      tags:
+      - Inbox
+      operationId: watchVisitor
+      summary: Open or renew the live view of a visitor
+      description: Repeat about every second while watching; the view ends 15 seconds after the last call. The visitor sees that staff
+        are following and can stop it, which gives state stopped for one hour. Form values are masked in the visitor's browser and
+        only the latest frame is kept, until the view ends.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  message:
+                    type: string
+                    minLength: 1
+                    description: Human-readable summary; not a stable identifier or UI localization key.
+                  data:
+                    $ref: '#/components/schemas/BrowseView'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+                required:
+                - message
+                - data
+                - meta
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrowseWatchRequest'
+    delete:
+      tags:
+      - Inbox
+      operationId: stopWatchingVisitor
+      summary: End the live view
+      description: Deletes the page copy.
+      responses:
+        '204':
+          description: Done.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
   /tenants/{tenantId}/conversations/{conversationId}/suggestions:
     parameters:
     - in: path
@@ -10037,6 +10528,247 @@ components:
           $ref: '#/components/schemas/InboxArticleReference'
       description: Optional allowlisted, consented context only. An article explicitly supplied in a support request is recorded
         separately.
+    InboxViewer:
+      type: object
+      additionalProperties: false
+      description: Staff member who has a conversation open right now.
+      properties:
+        memberId:
+          $ref: '#/components/schemas/Id'
+        conversationId:
+          $ref: '#/components/schemas/Id'
+      required:
+      - memberId
+      - conversationId
+    InboxViewingUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        conversationId:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+      required:
+      - conversationId
+    ChatImage:
+      type: object
+      additionalProperties: false
+      description: Image of a chat message.
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Signed URL that stays valid for one to two hours; read the timeline again for a new one.
+        contentType:
+          type: string
+          enum:
+          - image/png
+          - image/jpeg
+      required:
+      - url
+      - contentType
+    ChatImageUpload:
+      type: object
+      additionalProperties: false
+      properties:
+        imageId:
+          $ref: '#/components/schemas/Id'
+      required:
+      - imageId
+    InboxRewrite:
+      type: object
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          minLength: 1
+      required:
+      - text
+    InboxRewriteRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum:
+          - expand
+          - rephrase
+          - fix_grammar
+          - friendly
+          - formal
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+      - action
+      - text
+    ConversationSegmentsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        segments:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+      required:
+      - segments
+    VisitorPage:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+          format: uri
+        viewedAt:
+          type: string
+          format: date-time
+      required:
+      - title
+      - url
+      - viewedAt
+    LiveVisitor:
+      type: object
+      additionalProperties: false
+      properties:
+        conversationId:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        visible:
+          type: boolean
+          description: The page is in the foreground of the visitor's browser.
+        page:
+          $ref: '#/components/schemas/VisitorPage'
+        device:
+          $ref: '#/components/schemas/InboxVisitorDevice'
+      required:
+      - conversationId
+      - name
+      - visible
+    BrowsePoint:
+      type: object
+      additionalProperties: false
+      properties:
+        x:
+          type: integer
+        y:
+          type: integer
+      required:
+      - x
+      - y
+    BrowseFrame:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        scroll:
+          $ref: '#/components/schemas/BrowsePoint'
+        cursor:
+          $ref: '#/components/schemas/BrowsePoint'
+        snapshot:
+          type: string
+          maxLength: 1048576
+          description: HTML copy of the page without scripts and form values. Render only in a sandboxed frame without scripts.
+      required:
+      - title
+      - url
+      - width
+      - height
+      - scroll
+    BrowseView:
+      type: object
+      additionalProperties: false
+      properties:
+        state:
+          type: string
+          enum:
+          - waiting
+          - live
+          - stopped
+        snapshotSeq:
+          type: integer
+          minimum: 0
+        frame:
+          $ref: '#/components/schemas/BrowseFrame'
+      required:
+      - state
+      - snapshotSeq
+    BrowseWatchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        afterSnapshot:
+          type: integer
+          minimum: 0
+          description: snapshotSeq already shown, so the server can leave out an unchanged page copy.
+      required:
+      - afterSnapshot
+    WidgetBrowseStatus:
+      type: object
+      additionalProperties: false
+      properties:
+        watched:
+          type: boolean
+      required:
+      - watched
+    WidgetPageReport:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+        url:
+          type: string
+          format: uri
+      required:
+      - title
+      - url
+    InboxVisitorDevice:
+      type: object
+      additionalProperties: false
+      description: Device that most recently used a widget conversation. Staff only; never returned to visitors. Location
+        comes from the edge proxy and is approximate.
+      properties:
+        browser:
+          type: string
+        os:
+          type: string
+        deviceClass:
+          type: string
+        timezone:
+          type: string
+          description: IANA time zone reported by the browser.
+        ipAddress:
+          type: string
+        countryCode:
+          type: string
+          description: ISO 3166-1 alpha-2 code.
+        region:
+          type: string
+        city:
+          type: string
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          description: Rounded to one decimal, about 11 km.
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
     InboxConversation:
       type: object
       additionalProperties: false
@@ -10066,6 +10798,9 @@ components:
           $ref: '#/components/schemas/InboxDestination'
         unread:
           type: boolean
+        mentioned:
+          type: boolean
+          description: An unread private note mentions the caller.
         latestSequence:
           type: integer
           minimum: 0
@@ -10076,6 +10811,8 @@ components:
           $ref: '#/components/schemas/InboxArticleReference'
         visitorContext:
           $ref: '#/components/schemas/InboxVisitorContext'
+        visitorDevice:
+          $ref: '#/components/schemas/InboxVisitorDevice'
         widgetEmailEligibility:
           type: string
           enum:
@@ -10084,7 +10821,19 @@ components:
           - opted_out
           - eligible
           - suppressed
+        collaboratorIds:
+          type: array
+          description: Teammates working next to the assignee, in the order they were added.
+          items:
+            $ref: '#/components/schemas/Id'
+        segments:
+          type: array
+          description: Labels set by staff or AI Workflows.
+          items:
+            type: string
       required:
+      - collaboratorIds
+      - segments
       - conversationId
       - inboxId
       - version
@@ -10149,8 +10898,10 @@ components:
           format: date-time
         text:
           type: string
-          minLength: 1
           maxLength: 4096
+          description: 'WhatsApp-style markers format the text: *bold*, _italic_, ~strike~ and `code`. Empty only when the message is an image.'
+        image:
+          $ref: '#/components/schemas/ChatImage'
         via:
           type: string
           enum:
@@ -10185,8 +10936,10 @@ components:
           format: date-time
         text:
           type: string
-          minLength: 1
           maxLength: 4096
+          description: 'WhatsApp-style markers format the text: *bold*, _italic_, ~strike~ and `code`. Empty only when the message is an image.'
+        image:
+          $ref: '#/components/schemas/ChatImage'
         citations:
           type: array
           items:
@@ -10311,6 +11064,13 @@ components:
           type: string
           minLength: 1
           maxLength: 4096
+        mentions:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          description: Members mentioned in this note.
+          items:
+            $ref: '#/components/schemas/Id'
       required:
       - kind
       - messageId
@@ -10345,6 +11105,10 @@ components:
           anyOf:
           - $ref: '#/components/schemas/Id'
           - type: 'null'
+        collaboratorIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
       required:
       - kind
       - messageId
@@ -10503,6 +11267,12 @@ components:
           anyOf:
           - $ref: '#/components/schemas/Id'
           - type: 'null'
+        collaboratorIds:
+          type: array
+          maxItems: 9
+          description: Replaces the collaborators; omit to keep them. Needs an assigneeId.
+          items:
+            $ref: '#/components/schemas/Id'
       required:
       - expectedVersion
       - assigneeId
@@ -10577,8 +11347,10 @@ components:
           minimum: 1
         text:
           type: string
-          minLength: 1
           maxLength: 4096
+          description: 'WhatsApp-style markers format the text: *bold*, _italic_, ~strike~ and `code`. May be empty only with imageId.'
+        imageId:
+          $ref: '#/components/schemas/Id'
         articleLinks:
           type: array
           items:
@@ -10604,6 +11376,13 @@ components:
           type: string
           minLength: 1
           maxLength: 4096
+        mentions:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          description: Members to notify. Each must have access to the conversation.
+          items:
+            $ref: '#/components/schemas/Id'
       required:
       - clientMessageId
       - text
@@ -10770,8 +11549,10 @@ components:
           description: Stable client-generated opaque key; reuse only for the same logical write.
         text:
           type: string
-          minLength: 1
           maxLength: 4096
+          description: 'WhatsApp-style markers format the text: *bold*, _italic_, ~strike~ and `code`. May be empty only with imageId.'
+        imageId:
+          $ref: '#/components/schemas/Id'
         article:
           $ref: '#/components/schemas/InboxArticleReference'
       required:
@@ -10825,7 +11606,11 @@ components:
         renewAfterSeconds:
           type: integer
           minimum: 1
+        watched:
+          type: boolean
+          description: Staff are following this visitor's page; start sending frames.
       required:
+      - watched
       - expiresAt
       - renewAfterSeconds
     WidgetEmailOptIn:
@@ -11166,6 +11951,61 @@ components:
           occurredAt:
             type: string
             format: date-time
+          type:
+            type: string
+            enum:
+            - availability.changed
+          memberId:
+            $ref: '#/components/schemas/Id'
+          availability:
+            type: string
+            enum:
+            - available
+            - away
+        required:
+        - cursor
+        - occurredAt
+        - type
+        - memberId
+        - availability
+      - type: object
+        additionalProperties: false
+        properties:
+          cursor:
+            type: string
+            minLength: 1
+            maxLength: 2048
+            description: Opaque replay position bound to the authorized stream, not a thread sequence or bearer credential.
+          occurredAt:
+            type: string
+            format: date-time
+          type:
+            type: string
+            enum:
+            - viewer.changed
+          memberId:
+            $ref: '#/components/schemas/Id'
+          conversationId:
+            anyOf:
+            - $ref: '#/components/schemas/Id'
+            - type: 'null'
+        required:
+        - cursor
+        - occurredAt
+        - type
+        - memberId
+        - conversationId
+      - type: object
+        additionalProperties: false
+        properties:
+          cursor:
+            type: string
+            minLength: 1
+            maxLength: 2048
+            description: Opaque replay position bound to the authorized stream, not a thread sequence or bearer credential.
+          occurredAt:
+            type: string
+            format: date-time
           conversationId:
             $ref: '#/components/schemas/Id'
           type:
@@ -11291,6 +12131,28 @@ components:
         - readThroughSequence
     WidgetStreamEvent:
       oneOf:
+      - type: object
+        additionalProperties: false
+        properties:
+          cursor:
+            type: string
+            minLength: 1
+            maxLength: 2048
+            description: Opaque replay position bound to the authorized stream, not a thread sequence or bearer credential.
+          occurredAt:
+            type: string
+            format: date-time
+          conversationId:
+            $ref: '#/components/schemas/Id'
+          type:
+            type: string
+            enum:
+            - browse.changed
+        required:
+        - cursor
+        - occurredAt
+        - conversationId
+        - type
       - type: object
         additionalProperties: false
         properties:
