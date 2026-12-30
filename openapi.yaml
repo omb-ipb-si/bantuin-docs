@@ -1100,7 +1100,8 @@ paths:
       operationId: listInboxConversations
       summary: List conversations in accessible inboxes
       description: Newest activity first; keyset ties by conversation ID. Filters combine with AND. eventCursor marks the
-        snapshot boundary for live updates; nextCursor only paginates this query.
+        snapshot boundary for live updates; nextCursor only paginates this query. A widget conversation is listed once it
+        has a message; before that it can only be read by ID.
       responses:
         '200':
           description: Success.
@@ -2162,9 +2163,10 @@ paths:
       tags:
       - Widget
       operationId: uploadWidgetImage
-      summary: Upload an image to send to support
-      description: PNG or JPEG up to 5 MiB, stored privately. Send the returned imageId with the next message of this conversation; an
-        image is sent once and unsent images are deleted after 24 hours. 503 when object storage is not configured.
+      summary: Upload an image or file to send to support
+      description: PNG or JPEG up to 5 MiB, or PDF, video (MP4, MOV, WebM) or audio (MP3, M4A, AAC, OGG, WAV, WebM) up to 16 MiB,
+        stored privately. The format is read from the content. Send the returned imageId with the next message of this conversation; a
+        file is sent once and unsent files are deleted after 24 hours. 503 when object storage is not configured.
       responses:
         '201':
           description: Success.
@@ -2771,9 +2773,10 @@ paths:
       tags:
       - Inbox
       operationId: uploadInboxImage
-      summary: Upload an image to send
-      description: PNG or JPEG up to 5 MiB, stored privately. Send the returned imageId with the next message of this conversation; an
-        image is sent once and unsent images are deleted after 24 hours. 503 when object storage is not configured.
+      summary: Upload an image or file to send
+      description: PNG or JPEG up to 5 MiB, or PDF, video (MP4, MOV, WebM) or audio (MP3, M4A, AAC, OGG, WAV, WebM) up to 16 MiB,
+        stored privately. The format is read from the content. Send the returned imageId with the next message of this conversation; a
+        file is sent once and unsent files are deleted after 24 hours. 503 when object storage is not configured.
       responses:
         '201':
           description: Success.
@@ -6085,10 +6088,12 @@ paths:
         RCPT TO); never use MIME To/Subject/quoted history. A valid SNS signature authenticates SES, not the sender: require
         SES DMARC PASS, clean spam/virus verdicts, one unambiguous RFC 5322 From matching the verified opted-in address on
         the live route. Ignore auto-submitted mail, DSNs, complaints and loops. Quarantine mismatches, expired/revoked routes,
-        missing verdicts or ambiguous new text without creating a reply; no response mail. Strip quotes and attachments; only
-        new supported text becomes email.reply to the original widget conversation, preserving eligible owner and reopening
-        once. Dedup by SNS topic+MessageId and install+SES mail.messageId. Use the SES SNS action size limit (150 KB including
-        headers); configure transport failure/oversize monitoring, no attachment support. Return success only after durable
+        missing verdicts or ambiguous new text without creating a reply; no response mail. Strip quotes;
+        only new text and files become email.reply to the original widget conversation, preserving eligible owner
+        and reopening once. PNG and JPEG images up to 5 MiB and PDF, video and audio files up to 16 MiB, inline or attached, are kept with the reply, one per message;
+        any other file is named in the text, and files from the quoted history are ignored. Dedup by SNS topic+MessageId
+        and install+SES mail.messageId. Use the SES SNS action size limit (150 KB including
+        headers); configure transport failure/oversize monitoring. Return success only after durable
         processing/staging, intentional ignore or dedup; transient storage failure must be retried by SNS.'
       responses:
         '204':
@@ -6120,6 +6125,29 @@ paths:
       externalDocs:
         description: SNS signature verification and certificate trust
         url: https://docs.aws.amazon.com/sns/latest/dg/sns-verify-signature-of-message.html
+  /webhooks/email/opens/{emailId}:
+    parameters:
+    - name: emailId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    get:
+      operationId: recordEmailOpen
+      tags:
+      - Email continuity
+      summary: Mark emailed replies as read when the email is opened
+      description: Image address placed in reply emails. Always answers the same transparent image, so it does not reveal
+        whether the ID exists. Opens are a hint; mail apps may block the image or load it before anyone reads the email.
+      security: []
+      responses:
+        '200':
+          description: Transparent 1x1 image.
+          content:
+            image/gif:
+              schema:
+                type: string
+                format: binary
   /webhooks/email/delivery:
     post:
       operationId: receiveChannelEmailDelivery
@@ -10570,9 +10598,43 @@ components:
       required:
       - url
       - contentType
+    ChatFile:
+      type: object
+      additionalProperties: false
+      description: PDF, video or audio file of a chat message. A message has an image or a file, never both.
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Signed URL that stays valid for one to two hours; read the timeline again for a new one.
+        contentType:
+          type: string
+          enum:
+          - application/pdf
+          - video/mp4
+          - video/quicktime
+          - video/webm
+          - audio/mpeg
+          - audio/mp4
+          - audio/aac
+          - audio/ogg
+          - audio/wav
+          - audio/webm
+        name:
+          type: string
+          minLength: 1
+        sizeBytes:
+          type: integer
+          minimum: 1
+      required:
+      - url
+      - contentType
+      - name
+      - sizeBytes
     ChatImageUpload:
       type: object
       additionalProperties: false
+      description: ID of an uploaded image or file.
       properties:
         imageId:
           $ref: '#/components/schemas/Id'
@@ -10902,9 +10964,11 @@ components:
         text:
           type: string
           maxLength: 4096
-          description: 'WhatsApp-style markers format the text: *bold*, _italic_, ~strike~ and `code`. Empty only when the message is an image.'
+          description: 'WhatsApp-style markers format the text: *bold*, _italic_, ~strike~ and `code`. Empty only when the message is an image or file.'
         image:
           $ref: '#/components/schemas/ChatImage'
+        file:
+          $ref: '#/components/schemas/ChatFile'
         via:
           type: string
           enum:
@@ -10940,9 +11004,11 @@ components:
         text:
           type: string
           maxLength: 4096
-          description: 'WhatsApp-style markers format the text: *bold*, _italic_, ~strike~ and `code`. Empty only when the message is an image.'
+          description: 'WhatsApp-style markers format the text: *bold*, _italic_, ~strike~ and `code`. Empty only when the message is an image or file.'
         image:
           $ref: '#/components/schemas/ChatImage'
+        file:
+          $ref: '#/components/schemas/ChatFile'
         citations:
           type: array
           items:
@@ -11211,10 +11277,13 @@ components:
       properties:
         state:
           type: string
+          description: read is used by emailDelivery only. For email, delivered means the mail server accepted it; a later bounce
+            turns it into failed.
           enum:
           - queued
           - provider_accepted
           - delivered
+          - read
           - failed
           - unknown
         updatedAt:
