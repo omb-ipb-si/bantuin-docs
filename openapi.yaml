@@ -2087,11 +2087,12 @@ paths:
       tags:
       - Widget
       operationId: bindWidgetIdentity
-      summary: Bind a tenant-server-signed customer assertion
-      description: Verify signature using the site tenant’s registered key, issuer, audience, expiry, subject, single-use
-        nonce and session binding. Reject unsigned identity fields. Rotate the bearer and close old streams across tabs. Preserve
-        only this anonymous thread on first binding; an account switch must start a fresh session without previous history,
-        consent or email routes. Never merge other sessions or channels by subject.
+      summary: Tell the widget who is logged in
+      description: Send either assertion, a token signed by the workspace's own server, or a plain email and name. Only a signed
+        identity counts as verified and may join an existing contact; plain values are treated like something the visitor
+        typed. Repeating the same identity changes nothing. A session that belongs to someone else returns 409
+        IDENTITY_CHANGED; the widget then resets it, so nobody sees the previous person's chat. Never merge other sessions or
+        channels by subject.
       responses:
         '200':
           description: Success.
@@ -3114,6 +3115,117 @@ paths:
       responses:
         '204':
           description: Done.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+  /tenants/{tenantId}/conversations/{conversationId}/watch/control:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    - in: path
+      name: conversationId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    post:
+      tags:
+      - Inbox
+      operationId: controlVisitor
+      summary: Move, click, scroll or type on the page of a followed visitor
+      description: Works only while the live view is open. The visitor sees the staff cursor and name and can stop it. Actions
+        are handed to the visitor's browser at once and never stored or replayed; the audit log records who controlled which
+        page. Passwords, one-time codes, card fields and files cannot be filled in. 409 LIVE_VIEW_ENDED when nobody is
+        followed, 503 REALTIME_UNAVAILABLE when events cannot be delivered.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - actions
+              properties:
+                actions:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    $ref: '#/components/schemas/BrowseControlAction'
+      responses:
+        '204':
+          description: Handed to the visitor's browser.
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+  /tenants/{tenantId}/widget-identity-key:
+    parameters:
+    - in: path
+      name: tenantId
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    get:
+      tags:
+      - Administration
+      operationId: getWidgetIdentityKey
+      summary: Tell whether the workspace has a key for signing logged-in users
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/WidgetIdentityKey'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags:
+      - Administration
+      operationId: createWidgetIdentityKey
+      summary: Create the signing key and replace the previous one
+      description: The secret is returned only here. Tokens signed with the previous key stop working at once.
+      responses:
+        '201':
+          description: Key created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/WidgetIdentityKey'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
           headers:
             X-Request-Id:
               $ref: '#/components/headers/RequestId'
@@ -5970,6 +6082,49 @@ paths:
               $ref: '#/components/headers/RequestId'
         '410':
           $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /tenants/{tenantId}/installations/{installationId}/instagram/account:
+    parameters:
+    - name: tenantId
+      in: path
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    - name: installationId
+      in: path
+      schema:
+        $ref: '#/components/schemas/Id'
+      required: true
+    delete:
+      operationId: disconnectInstagramAccount
+      tags:
+      - Instagram
+      summary: Disconnect the Instagram account
+      description: Tenant admin. Deletes the stored access token and stops message delivery from Meta. Chats stay, and an
+        account can be connected again.
+      responses:
+        '200':
+          description: Success.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - message
+                - data
+                - meta
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: '#/components/schemas/ChannelInstallation'
+                  meta:
+                    $ref: '#/components/schemas/ResponseMeta'
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
         default:
           $ref: '#/components/responses/Error'
   /tenants/{tenantId}/installations/{installationId}/instagram/authorizations/{authorizationId}/selection:
@@ -10043,6 +10198,10 @@ components:
           type: string
           minLength: 1
           maxLength: 250
+        avatarUrl:
+          type: string
+          format: uri
+          description: Profile photo of the member.
         role:
           type: string
           enum:
@@ -10516,6 +10675,10 @@ components:
           type: string
           minLength: 1
           maxLength: 160
+        avatarUrl:
+          type: string
+          format: uri
+          description: Photo of the person. May expire within the hour; reload to get a new address.
         canReply:
           type: boolean
         blockedReason:
@@ -10758,6 +10921,10 @@ components:
           $ref: '#/components/schemas/Id'
         name:
           type: string
+        avatarUrl:
+          type: string
+          format: uri
+          description: Photo of the person. May expire within the hour; reload to get a new address.
         visible:
           type: boolean
           description: The page is in the foreground of the visitor's browser.
@@ -11062,6 +11229,18 @@ components:
           $ref: '#/components/schemas/ChatImage'
         file:
           $ref: '#/components/schemas/ChatFile'
+        author:
+          type: object
+          additionalProperties: false
+          description: Who replied, by first name. Only present in the widget; staff read the member from actorId.
+          properties:
+            name:
+              type: string
+            avatarUrl:
+              type: string
+              format: uri
+          required:
+          - name
         citations:
           type: array
           items:
@@ -11629,14 +11808,73 @@ components:
     WidgetIdentityBinding:
       type: object
       additionalProperties: false
+      minProperties: 1
       properties:
         assertion:
           type: string
           minLength: 20
           maxLength: 8192
-          description: Compact signed JWT from the tenant backend for this session (iss, sub, aud, exp, jti, sessionId).
+          description: JWT signed with HS256 and the workspace's identity key. sub (user ID) and exp (at most 24 hours ahead) are
+            required; email, name and avatar are optional. When present, the fields below are ignored.
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        name:
+          type: string
+          maxLength: 120
+        avatar:
+          type: string
+          format: uri
+          maxLength: 1000
+          description: Photo of the person, over https. Without an assertion it must be on one of the workspace's widget sites
+            or their subdomains; any other address is ignored.
+    WidgetIdentityKey:
+      type: object
+      additionalProperties: false
       required:
-      - assertion
+      - createdAt
+      properties:
+        createdAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        secret:
+          type: string
+          description: Only present right after creation.
+    BrowseControlAction:
+      type: object
+      additionalProperties: false
+      required:
+      - type
+      - x
+      - y
+      properties:
+        type:
+          type: string
+          enum:
+          - move
+          - click
+          - scroll
+          - fill
+        x:
+          type: integer
+          description: Cursor position in CSS pixels of the visitor's window.
+        y:
+          type: integer
+        dx:
+          type: integer
+        dy:
+          type: integer
+        target:
+          type: string
+          maxLength: 40
+          description: Element of the page copy (data-bantuin-node). Required for click and fill.
+        text:
+          type: string
+          maxLength: 2000
+          description: Replaces the content of the field, for fill.
     WidgetTimelinePage:
       type: object
       additionalProperties: false
@@ -12256,6 +12494,36 @@ components:
         - readThroughSequence
     WidgetStreamEvent:
       oneOf:
+      - type: object
+        additionalProperties: false
+        properties:
+          cursor:
+            type: string
+            minLength: 1
+            maxLength: 2048
+            description: Unique per event. Control events are never stored, so they cannot be replayed.
+          occurredAt:
+            type: string
+            format: date-time
+          conversationId:
+            $ref: '#/components/schemas/Id'
+          type:
+            type: string
+            enum:
+            - browse.control
+          agentName:
+            type: string
+          actions:
+            type: array
+            items:
+              $ref: '#/components/schemas/BrowseControlAction'
+        required:
+        - cursor
+        - occurredAt
+        - conversationId
+        - type
+        - agentName
+        - actions
       - type: object
         additionalProperties: false
         properties:
@@ -16688,6 +16956,10 @@ components:
           $ref: '#/components/schemas/Id'
         displayName:
           type: string
+        avatarUrl:
+          type: string
+          format: uri
+          description: Photo of the person. May expire within the hour; reload to get a new address.
         email:
           anyOf:
           - type: string
@@ -16752,6 +17024,10 @@ components:
           $ref: '#/components/schemas/Id'
         displayName:
           type: string
+        avatarUrl:
+          type: string
+          format: uri
+          description: Photo of the person. May expire within the hour; reload to get a new address.
         email:
           anyOf:
           - type: string
