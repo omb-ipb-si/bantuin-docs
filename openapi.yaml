@@ -64,7 +64,7 @@ paths:
       tags:
       - Administration
       operationId: provisionWorkspace
-      summary: Provision a tenant and its first inbox
+      summary: Provision an active tenant and its first inbox (platform admins only)
       responses:
         '201':
           description: Successful result.
@@ -8504,6 +8504,7 @@ paths:
       - Onboarding
       operationId: createOnboardingWorkspace
       summary: Create a new workspace via onboarding (defaults to pending_approval / inactive until Platform Admin whitelist)
+      description: Answers 403 EMAIL_NOT_VERIFIED until the account has confirmed its email address.
       security:
       - Staff: []
       requestBody:
@@ -8513,6 +8514,8 @@ paths:
             schema:
               $ref: '#/components/schemas/OnboardingWorkspaceRequest'
       responses:
+        '403':
+          $ref: '#/components/responses/Error'
         '201':
           description: Workspace created in pending_approval status
           content:
@@ -8965,7 +8968,7 @@ paths:
       tags:
       - Authentication
       operationId: verifyAccountEmail
-      summary: Verify a staff account email address with the emailed token
+      summary: Verify a staff account email address with the emailed link token, or with the 6-digit code while signed in
       requestBody:
         required: true
         content:
@@ -12300,6 +12303,9 @@ components:
           - type: 'null'
         customDomainVerified:
           type: boolean
+        customDomainTarget:
+          type: string
+          description: Host the custom domain CNAME must point at. Only in staff responses.
       required:
       - siteKey
       - displayName
